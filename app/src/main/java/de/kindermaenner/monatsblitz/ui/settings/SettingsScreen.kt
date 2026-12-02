@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -79,6 +80,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -371,9 +373,9 @@ private fun ExitWithoutConfigDialog(
 }
 
 @Composable
-private fun OperatingModeSection(
-    standaloneOfflineMode: Boolean,
-    onStandaloneOfflineModeChanged: (Boolean) -> Unit
+private fun SettingsSectionCard(
+    verticalSpacing: Dp = 0.dp,
+    content: @Composable ColumnScope.() -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -381,103 +383,121 @@ private fun OperatingModeSection(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
         )
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = "Betriebsmodus",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Wähle aus, wie Monatsblitz auf diesem Gerät betrieben werden soll:",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = if (verticalSpacing > 0.dp) {
+                Arrangement.spacedBy(verticalSpacing)
+            } else {
+                Arrangement.Top
+            },
+            content = content
+        )
+    }
+}
 
-            Spacer(modifier = Modifier.height(12.dp))
+@Composable
+private fun OperatingModeSection(
+    standaloneOfflineMode: Boolean,
+    onStandaloneOfflineModeChanged: (Boolean) -> Unit
+) {
+    SettingsSectionCard {
+        Text(
+            text = "Betriebsmodus",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Wähle aus, wie Monatsblitz auf diesem Gerät betrieben werden soll:",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
-            // Option A: WordPress-Vereinswebsite
-            Card(
-                onClick = { onStandaloneOfflineModeChanged(false) },
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (!standaloneOfflineMode) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
-                ),
-                border = if (!standaloneOfflineMode) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Option A: WordPress-Vereinswebsite
+        Card(
+            onClick = { onStandaloneOfflineModeChanged(false) },
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = if (!standaloneOfflineMode) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+            ),
+            border = if (!standaloneOfflineMode) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RadioButton(
+                    selected = !standaloneOfflineMode,
+                    onClick = { onStandaloneOfflineModeChanged(false) }
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "WordPress-Vereinswebsite",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Synchronisiert Spieler, Turniere und Ergebnisse mit dem Monatsblitz-WordPress-Plugin.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Option B: Dauerhafter Offline-Betrieb
+        Card(
+            onClick = { onStandaloneOfflineModeChanged(true) },
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = if (standaloneOfflineMode) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
+            ),
+            border = if (standaloneOfflineMode) BorderStroke(2.dp, MaterialTheme.colorScheme.secondary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     RadioButton(
-                        selected = !standaloneOfflineMode,
-                        onClick = { onStandaloneOfflineModeChanged(false) }
+                        selected = standaloneOfflineMode,
+                        onClick = { onStandaloneOfflineModeChanged(true) }
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column {
                         Text(
-                            text = "WordPress-Vereinswebsite",
+                            text = "Dauerhafter Offline-Betrieb",
                             style = MaterialTheme.typography.titleSmall
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Synchronisiert Spieler, Turniere und Ergebnisse mit dem Monatsblitz-WordPress-Plugin.",
+                            text = "App komplett ohne WordPress-Server nutzen (z. B. für Vereinsfeste, Jugend- oder private Turniere).",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Option B: Dauerhafter Offline-Betrieb
-            Card(
-                onClick = { onStandaloneOfflineModeChanged(true) },
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (standaloneOfflineMode) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
-                ),
-                border = if (standaloneOfflineMode) BorderStroke(2.dp, MaterialTheme.colorScheme.secondary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = standaloneOfflineMode,
-                            onClick = { onStandaloneOfflineModeChanged(true) }
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                text = "Dauerhafter Offline-Betrieb",
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "App komplett ohne WordPress-Server nutzen (z. B. für Vereinsfeste, Jugend- oder private Turniere).",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Switch(
-                        checked = standaloneOfflineMode,
-                        onCheckedChange = onStandaloneOfflineModeChanged,
-                        modifier = Modifier.testTag("standalone_offline_switch")
-                    )
-                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Switch(
+                    checked = standaloneOfflineMode,
+                    onCheckedChange = onStandaloneOfflineModeChanged,
+                    modifier = Modifier.testTag("standalone_offline_switch")
+                )
             }
         }
     }
@@ -508,66 +528,54 @@ private fun WordPressServerSection(
         enter = fadeIn() + expandVertically(),
         exit = fadeOut() + shrinkVertically()
     ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        SettingsSectionCard(verticalSpacing = 16.dp) {
+            ServerConnectionHeader(onScanQr = onScanQr)
+
+            ServerUrlField(
+                serverUrl = serverUrl,
+                onValueChange = onServerUrlChanged
             )
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                ServerConnectionHeader(onScanQr = onScanQr)
 
-                ServerUrlField(
-                    serverUrl = serverUrl,
-                    onValueChange = onServerUrlChanged
-                )
+            ApiKeyField(
+                apiKey = apiKey,
+                isVisible = isPasswordVisible,
+                onVisibilityToggle = onPasswordVisibilityToggle,
+                onValueChange = onApiKeyChanged
+            )
 
-                ApiKeyField(
-                    apiKey = apiKey,
-                    isVisible = isPasswordVisible,
-                    onVisibilityToggle = onPasswordVisibilityToggle,
-                    onValueChange = onApiKeyChanged
-                )
+            ServerActionButtons(
+                isTesting = isTesting,
+                canSubmit = !isTesting && serverUrl.isNotBlank() && apiKey.isNotBlank(),
+                isServerConfigured = isServerConfigured,
+                onTest = onTestConnection,
+                onSave = onSaveSettings
+            )
 
-                ServerActionButtons(
-                    isTesting = isTesting,
-                    canSubmit = !isTesting && serverUrl.isNotBlank() && apiKey.isNotBlank(),
-                    isServerConfigured = isServerConfigured,
-                    onTest = onTestConnection,
-                    onSave = onSaveSettings
-                )
-
-                testResult?.let { result ->
-                    ConnectionTestResultCard(result = result)
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                Text(
-                    text = "Synchronisation",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-
-                SettingToggleItem(
-                    title = "Offene Server-Turniere automatisch fortsetzen",
-                    description = "Übernimmt ein offenes Turnier vom Server beim App-Start automatisch ohne Nachfrage.",
-                    checked = autoAdoptOpenTournament,
-                    onToggle = onToggleAutoAdopt
-                )
-
-                SettingToggleItem(
-                    title = "Detaillierte Sync-Indikatoren",
-                    description = "Zeigt kleine Statuspunkte an ungespeicherten Zellen und neuen Spielern, bis sie synchronisiert sind.",
-                    checked = showDetailedSync,
-                    onToggle = onToggleDetailedSync
-                )
+            testResult?.let { result ->
+                ConnectionTestResultCard(result = result)
             }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+            Text(
+                text = "Synchronisation",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+
+            SettingToggleItem(
+                title = "Offene Server-Turniere automatisch fortsetzen",
+                description = "Übernimmt ein offenes Turnier vom Server beim App-Start automatisch ohne Nachfrage.",
+                checked = autoAdoptOpenTournament,
+                onToggle = onToggleAutoAdopt
+            )
+
+            SettingToggleItem(
+                title = "Detaillierte Sync-Indikatoren",
+                description = "Zeigt kleine Statuspunkte an ungespeicherten Zellen und neuen Spielern, bis sie synchronisiert sind.",
+                checked = showDetailedSync,
+                onToggle = onToggleDetailedSync
+            )
         }
     }
 }
@@ -585,56 +593,44 @@ private fun DisplaySettingsSection(
     onSortOrderChanged: (PlayerSortOrder) -> Unit,
     onMonthsSelected: (Int) -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    SettingsSectionCard(verticalSpacing = 16.dp) {
+        Text(
+            text = "Darstellung",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary
         )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Text(
-                text = "Darstellung",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
 
+        SettingToggleItem(
+            title = "Kurznamen in Tabellen & Rangliste",
+            description = "Spart Platz auf kleinen Displays (z. B. 'Peter M.' statt 'Peter Müller').",
+            checked = useShortPlayerNames,
+            onToggle = onUseShortNamesChanged
+        )
+
+        if (useShortPlayerNames) {
             SettingToggleItem(
-                title = "Kurznamen in Tabellen & Rangliste",
-                description = "Spart Platz auf kleinen Displays (z. B. 'Peter M.' statt 'Peter Müller').",
-                checked = useShortPlayerNames,
-                onToggle = onUseShortNamesChanged
-            )
-
-            if (useShortPlayerNames) {
-                SettingToggleItem(
-                    title = "Hinterlegte Rufnamen bevorzugen",
-                    description = "Verwendet den Rufnamen als Kurznamen (z. B. 'Thien' statt 'Pham D.'), falls vorhanden.",
-                    checked = preferRufnameAsShortName,
-                    onToggle = onPreferRufnameChanged
-                )
-            }
-
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-            PlayerSortingSection(
-                playerSortField = playerSortField,
-                playerSortOrder = playerSortOrder,
-                onSortFieldChanged = onSortFieldChanged,
-                onSortOrderChanged = onSortOrderChanged
-            )
-
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-            ActivePlayersCutoffSection(
-                selectedMonths = activePlayersCutoffMonths,
-                onMonthsSelected = onMonthsSelected
+                title = "Hinterlegte Rufnamen bevorzugen",
+                description = "Verwendet den Rufnamen als Kurznamen (z. B. 'Thien' statt 'Pham D.'), falls vorhanden.",
+                checked = preferRufnameAsShortName,
+                onToggle = onPreferRufnameChanged
             )
         }
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+        PlayerSortingSection(
+            playerSortField = playerSortField,
+            playerSortOrder = playerSortOrder,
+            onSortFieldChanged = onSortFieldChanged,
+            onSortOrderChanged = onSortOrderChanged
+        )
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+        ActivePlayersCutoffSection(
+            selectedMonths = activePlayersCutoffMonths,
+            onMonthsSelected = onMonthsSelected
+        )
     }
 }
 
@@ -648,28 +644,16 @@ private fun TournamentPreselectionCard(
     onFixedModeChanged: (String) -> Unit,
     onToggleRotationMode: (String) -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    SettingsSectionCard(verticalSpacing = 12.dp) {
+        ModePreselectionSection(
+            modePreselectionType = modePreselectionType,
+            fixedMode = fixedMode,
+            rotationModes = rotationModes,
+            availableModes = availableModes,
+            onTypeChanged = onTypeChanged,
+            onFixedModeChanged = onFixedModeChanged,
+            onToggleRotationMode = onToggleRotationMode
         )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            ModePreselectionSection(
-                modePreselectionType = modePreselectionType,
-                fixedMode = fixedMode,
-                rotationModes = rotationModes,
-                availableModes = availableModes,
-                onTypeChanged = onTypeChanged,
-                onFixedModeChanged = onFixedModeChanged,
-                onToggleRotationMode = onToggleRotationMode
-            )
-        }
     }
 }
 
@@ -681,107 +665,95 @@ private fun TournamentBackupCard(
     onAutoCleanupChanged: (Boolean) -> Unit,
     onShareDump: (String) -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    SettingsSectionCard(verticalSpacing = 12.dp) {
+        Text(
+            text = "Turnier-Datensicherung (Haltenetz)",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary
         )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        Text(
+            text = "Vor dem Finalisieren eines Turniers wird automatisch eine vollständige Sicherung lokal auf dem Gerät gespeichert.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Turnier-Datensicherung (Haltenetz)",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                text = "Vor dem Finalisieren eines Turniers wird automatisch eine vollständige Sicherung lokal auf dem Gerät gespeichert.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Alte Dumps automatisch bereinigen",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        text = if (autoCleanupDumps) "Sicherungen älter als $dumpRetentionMonths Monate werden gelöscht" else "Alle Sicherungen dauerhaft behalten",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = autoCleanupDumps,
-                    onCheckedChange = onAutoCleanupChanged,
-                    modifier = Modifier.testTag("settings_auto_cleanup_dumps_switch")
-                )
-            }
-
-            HorizontalDivider()
-
-            Text(
-                text = "Lokale Sicherungen (${dumps.size})",
-                style = MaterialTheme.typography.titleSmall
-            )
-
-            if (dumps.isEmpty()) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Noch keine Sicherungen vorhanden. Sicherungen entstehen automatisch vor jedem Finalisieren.",
+                    text = "Alte Dumps automatisch bereinigen",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    text = if (autoCleanupDumps) "Sicherungen älter als $dumpRetentionMonths Monate werden gelöscht" else "Alle Sicherungen dauerhaft behalten",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            } else {
-                dumps.forEach { dump ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surface
-                        ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            }
+            Switch(
+                checked = autoCleanupDumps,
+                onCheckedChange = onAutoCleanupChanged,
+                modifier = Modifier.testTag("settings_auto_cleanup_dumps_switch")
+            )
+        }
+
+        HorizontalDivider()
+
+        Text(
+            text = "Lokale Sicherungen (${dumps.size})",
+            style = MaterialTheme.typography.titleSmall
+        )
+
+        if (dumps.isEmpty()) {
+            Text(
+                text = "Noch keine Sicherungen vorhanden. Sicherungen entstehen automatisch vor jedem Finalisieren.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            dumps.forEach { dump ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (dump.tournamentId > 0) "Turnier #${dump.tournamentId}" else dump.fileName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            val sizeKb = dump.sizeBytes / 1024.0
+                            val sizeStr = String.format(java.util.Locale.ROOT, "%.1f KB", sizeKb)
+                            Text(
+                                text = "${dump.fileName} • $sizeStr",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = { onShareDump(dump.fileName) },
+                            modifier = Modifier.testTag("share_dump_${dump.fileName}")
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (dump.tournamentId > 0) "Turnier #${dump.tournamentId}" else dump.fileName,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                val sizeKb = dump.sizeBytes / 1024.0
-                                val sizeStr = String.format(java.util.Locale.ROOT, "%.1f KB", sizeKb)
-                                Text(
-                                    text = "${dump.fileName} • $sizeStr",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            FilledTonalButton(
-                                onClick = { onShareDump(dump.fileName) },
-                                modifier = Modifier.testTag("share_dump_${dump.fileName}")
-                            ) {
-                                Icon(
-                                    Icons.Default.Share,
-                                    contentDescription = "Backup teilen",
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Teilen")
-                            }
+                            Icon(
+                                Icons.Default.Share,
+                                contentDescription = "Backup teilen",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Teilen")
                         }
                     }
                 }
@@ -843,56 +815,44 @@ private fun AdminSection(
         )
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    SettingsSectionCard(verticalSpacing = 12.dp) {
+        AdminHeader(
+            isAdminMode = isAdminMode,
+            onLockAdminMode = onLockAdminMode
         )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            AdminHeader(
-                isAdminMode = isAdminMode,
-                onLockAdminMode = onLockAdminMode
+
+        if (!isAdminMode) {
+            AdminLockedContent(
+                maintenanceKeyInput = maintenanceKeyInput,
+                isKeyVisible = isKeyVisible,
+                isAdminVerifying = isAdminVerifying,
+                onKeyChange = onMaintenanceKeyChanged,
+                onToggleVisibility = { isKeyVisible = !isKeyVisible },
+                onVerify = onVerifyAdminKey
             )
+        } else {
+            AdminActiveControls(
+                isAdminVerifying = isAdminVerifying,
+                onReopenTournament = onReopenTournament,
+                onRecreatePosts = onRecreatePosts,
+                onPickFile = { filePickerLauncher.launch("application/json") }
+            )
+        }
 
-            if (!isAdminMode) {
-                AdminLockedContent(
-                    maintenanceKeyInput = maintenanceKeyInput,
-                    isKeyVisible = isKeyVisible,
-                    isAdminVerifying = isAdminVerifying,
-                    onKeyChange = onMaintenanceKeyChanged,
-                    onToggleVisibility = { isKeyVisible = !isKeyVisible },
-                    onVerify = onVerifyAdminKey
-                )
-            } else {
-                AdminActiveControls(
-                    isAdminVerifying = isAdminVerifying,
-                    onReopenTournament = onReopenTournament,
-                    onRecreatePosts = onRecreatePosts,
-                    onPickFile = { filePickerLauncher.launch("application/json") }
-                )
-            }
+        if (adminMessage != null) {
+            AdminFeedbackBanner(
+                message = adminMessage,
+                isError = false,
+                onDismiss = onClearAdminFeedback
+            )
+        }
 
-            if (adminMessage != null) {
-                AdminFeedbackBanner(
-                    message = adminMessage,
-                    isError = false,
-                    onDismiss = onClearAdminFeedback
-                )
-            }
-
-            if (adminError != null) {
-                AdminFeedbackBanner(
-                    message = adminError,
-                    isError = true,
-                    onDismiss = onClearAdminFeedback
-                )
-            }
+        if (adminError != null) {
+            AdminFeedbackBanner(
+                message = adminError,
+                isError = true,
+                onDismiss = onClearAdminFeedback
+            )
         }
     }
 }
@@ -948,28 +908,15 @@ private fun AdminLockedContent(
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 
-    OutlinedTextField(
+    SecretKeyTextField(
         value = maintenanceKeyInput,
         onValueChange = onKeyChange,
-        label = { Text("Wartungs-API-Key") },
-        placeholder = { Text("Geheimer Wartungsschlüssel") },
-        singleLine = true,
-        visualTransformation = if (isKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
-        trailingIcon = {
-            IconButton(onClick = onToggleVisibility) {
-                Icon(
-                    imageVector = if (isKeyVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                    contentDescription = if (isKeyVisible) "Key verbergen" else "Key anzeigen"
-                )
-            }
-        },
-        keyboardOptions = KeyboardOptions(
-            keyboardType = KeyboardType.Password,
-            imeAction = ImeAction.Done
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("maintenance_key_input")
+        label = "Wartungs-API-Key",
+        placeholder = "Geheimer Wartungsschlüssel",
+        isVisible = isKeyVisible,
+        onVisibilityToggle = onToggleVisibility,
+        testTag = "maintenance_key_input",
+        visibilityLabel = "Key"
     )
 
     Button(
@@ -1041,12 +988,11 @@ private fun AdminActiveControls(
 }
 
 @Composable
-private fun AdminReopenTournamentCard(
-    isAdminVerifying: Boolean,
-    onReopenTournament: (Long) -> Unit
+private fun AdminActionCard(
+    title: String,
+    description: String,
+    content: @Composable () -> Unit
 ) {
-    var reopenTournamentIdInput by remember { mutableStateOf("") }
-
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -1059,39 +1005,54 @@ private fun AdminReopenTournamentCard(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "Turnier wieder öffnen",
+                text = title,
                 style = MaterialTheme.typography.titleSmall
             )
             Text(
-                text = "Setzt ein finalisiertes Turnier auf dem Server wieder auf den Status 'open' zurück. Dadurch können Runden oder Ergebnisse erneut korrigiert und synchronisiert werden.",
+                text = description,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            content()
+        }
+    }
+}
+
+@Composable
+private fun AdminReopenTournamentCard(
+    isAdminVerifying: Boolean,
+    onReopenTournament: (Long) -> Unit
+) {
+    var reopenTournamentIdInput by remember { mutableStateOf("") }
+
+    AdminActionCard(
+        title = "Turnier wieder öffnen",
+        description = "Setzt ein finalisiertes Turnier auf dem Server wieder auf den Status 'open' zurück. Dadurch können Runden oder Ergebnisse erneut korrigiert und synchronisiert werden."
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = reopenTournamentIdInput,
+                onValueChange = { reopenTournamentIdInput = it.filter { ch -> ch.isDigit() } },
+                label = { Text("Turnier-ID") },
+                placeholder = { Text("z.B. 42") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("reopen_tournament_id_input")
+            )
+            Button(
+                onClick = {
+                    reopenTournamentIdInput.toLongOrNull()?.let { onReopenTournament(it) }
+                },
+                enabled = !isAdminVerifying && reopenTournamentIdInput.isNotBlank(),
+                modifier = Modifier.testTag("reopen_tournament_button")
             ) {
-                OutlinedTextField(
-                    value = reopenTournamentIdInput,
-                    onValueChange = { reopenTournamentIdInput = it.filter { ch -> ch.isDigit() } },
-                    label = { Text("Turnier-ID") },
-                    placeholder = { Text("z.B. 42") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("reopen_tournament_id_input")
-                )
-                Button(
-                    onClick = {
-                        reopenTournamentIdInput.toLongOrNull()?.let { onReopenTournament(it) }
-                    },
-                    enabled = !isAdminVerifying && reopenTournamentIdInput.isNotBlank(),
-                    modifier = Modifier.testTag("reopen_tournament_button")
-                ) {
-                    Text("Wieder öffnen")
-                }
+                Text("Wieder öffnen")
             }
         }
     }
@@ -1102,37 +1063,20 @@ private fun AdminRecreatePostsCard(
     isAdminVerifying: Boolean,
     onRecreatePosts: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    AdminActionCard(
+        title = "WordPress-Beiträge neu generieren",
+        description = "Baut alle WordPress-Turnierbeiträge aus den gespeicherten Rohdaten neu auf. Nützlich nach Template-Änderungen oder Korrekturen."
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        OutlinedButton(
+            onClick = onRecreatePosts,
+            enabled = !isAdminVerifying,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("recreate_posts_button")
         ) {
-            Text(
-                text = "WordPress-Beiträge neu generieren",
-                style = MaterialTheme.typography.titleSmall
-            )
-            Text(
-                text = "Baut alle WordPress-Turnierbeiträge aus den gespeicherten Rohdaten neu auf. Nützlich nach Template-Änderungen oder Korrekturen.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            OutlinedButton(
-                onClick = onRecreatePosts,
-                enabled = !isAdminVerifying,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("recreate_posts_button")
-            ) {
-                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Beiträge neu generieren (/recreatePosts)")
-            }
+            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Beiträge neu generieren (/recreatePosts)")
         }
     }
 }
@@ -1142,37 +1086,20 @@ private fun AdminRestoreDumpCard(
     isAdminVerifying: Boolean,
     onPickFile: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    AdminActionCard(
+        title = "Backup-Dump wiederherstellen",
+        description = "Importiert einen gesicherten JSON-Dump in die lokale Datenbank, markiert das Turnier als unfinalisiert und bereitet es für den erneuten Abgleich mit dem Server vor."
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Button(
+            onClick = onPickFile,
+            enabled = !isAdminVerifying,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("import_dump_button")
         ) {
-            Text(
-                text = "Backup-Dump wiederherstellen",
-                style = MaterialTheme.typography.titleSmall
-            )
-            Text(
-                text = "Importiert einen gesicherten JSON-Dump in die lokale Datenbank, markiert das Turnier als unfinalisiert und bereitet es für den erneuten Abgleich mit dem Server vor.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Button(
-                onClick = onPickFile,
-                enabled = !isAdminVerifying,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("import_dump_button")
-            ) {
-                Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("JSON-Dump importieren")
-            }
+            Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("JSON-Dump importieren")
         }
     }
 }
@@ -1256,41 +1183,29 @@ private fun RestoreConfirmDialog(
 @Composable
 private fun HelpAndFeedbackSection(serverUrl: String) {
     val context = LocalContext.current
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    SettingsSectionCard(verticalSpacing = 8.dp) {
+        Text(
+            text = "Hilfe & Feedback",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary
         )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Text(
+            text = "Probleme oder Fragen? Sende einen Fehlerbericht oder Feedback direkt an den Entwickler.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        OutlinedButton(
+            onClick = {
+                de.kindermaenner.monatsblitz.ui.util.ErrorReportSender.sendErrorReport(
+                    context = context,
+                    actionTitle = "Allgemeines Feedback / Fehlerbericht",
+                    errorMessage = "Aus den Einstellungen gesendet",
+                    serverUrl = serverUrl
+                )
+            },
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Text(
-                text = "Hilfe & Feedback",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                text = "Probleme oder Fragen? Sende einen Fehlerbericht oder Feedback direkt an den Entwickler.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            OutlinedButton(
-                onClick = {
-                    de.kindermaenner.monatsblitz.ui.util.ErrorReportSender.sendErrorReport(
-                        context = context,
-                        actionTitle = "Allgemeines Feedback / Fehlerbericht",
-                        errorMessage = "Aus den Einstellungen gesendet",
-                        serverUrl = serverUrl
-                    )
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Fehlerbericht / Feedback senden")
-            }
+            Text("Fehlerbericht / Feedback senden")
         }
     }
 }
@@ -1377,25 +1292,30 @@ private fun ServerUrlField(
 }
 
 @Composable
-private fun ApiKeyField(
-    apiKey: String,
+private fun SecretKeyTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    placeholder: String,
     isVisible: Boolean,
     onVisibilityToggle: () -> Unit,
-    onValueChange: (String) -> Unit
+    testTag: String,
+    supportingText: String? = null,
+    visibilityLabel: String = "Schlüssel"
 ) {
     OutlinedTextField(
-        value = apiKey,
+        value = value,
         onValueChange = onValueChange,
-        label = { Text("API-Schlüssel (X-MB-Key)") },
-        placeholder = { Text("Geheimer Schlüssel") },
-        supportingText = { Text("Im WordPress-Admin unter Einstellungen → Monatsblitz") },
+        label = { Text(label) },
+        placeholder = { Text(placeholder) },
+        supportingText = supportingText?.let { { Text(it) } },
         singleLine = true,
         visualTransformation = if (isVisible) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = {
             IconButton(onClick = onVisibilityToggle) {
                 Icon(
                     imageVector = if (isVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                    contentDescription = if (isVisible) "Schlüssel verbergen" else "Schlüssel anzeigen"
+                    contentDescription = if (isVisible) "$visibilityLabel verbergen" else "$visibilityLabel anzeigen"
                 )
             }
         },
@@ -1405,7 +1325,26 @@ private fun ApiKeyField(
         ),
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("api_key_input")
+            .testTag(testTag)
+    )
+}
+
+@Composable
+private fun ApiKeyField(
+    apiKey: String,
+    isVisible: Boolean,
+    onVisibilityToggle: () -> Unit,
+    onValueChange: (String) -> Unit
+) {
+    SecretKeyTextField(
+        value = apiKey,
+        onValueChange = onValueChange,
+        label = "API-Schlüssel (X-MB-Key)",
+        placeholder = "Geheimer Schlüssel",
+        supportingText = "Im WordPress-Admin unter Einstellungen → Monatsblitz",
+        isVisible = isVisible,
+        onVisibilityToggle = onVisibilityToggle,
+        testTag = "api_key_input"
     )
 }
 
@@ -1462,56 +1401,50 @@ private fun ServerActionButtons(
 
 @Composable
 private fun ConnectionTestResultCard(result: ConnectionTestResult) {
-    when (result) {
-        is ConnectionTestResult.Success -> {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.CheckCircle,
-                        contentDescription = "Erfolg",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = "Verbindung erfolgreich! ${result.playerCount} Spieler gefunden.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
-            }
-        }
-        is ConnectionTestResult.Error -> {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.Error,
-                        contentDescription = "Fehler",
-                        tint = MaterialTheme.colorScheme.error
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = result.message,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
-            }
+    val isSuccess = result is ConnectionTestResult.Success
+    val containerColor = if (isSuccess) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        MaterialTheme.colorScheme.errorContainer
+    }
+    val contentColor = if (isSuccess) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onErrorContainer
+    }
+    val icon = if (isSuccess) Icons.Default.CheckCircle else Icons.Default.Error
+    val iconDescription = if (isSuccess) "Erfolg" else "Fehler"
+    val iconTint = if (isSuccess) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.error
+    }
+    val message = when (result) {
+        is ConnectionTestResult.Success -> "Verbindung erfolgreich! ${result.playerCount} Spieler gefunden."
+        is ConnectionTestResult.Error -> result.message
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = containerColor,
+            contentColor = contentColor
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                icon,
+                contentDescription = iconDescription,
+                tint = iconTint
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
     }
 }
@@ -1639,6 +1572,35 @@ private fun ModePreselectionSection(
 }
 
 @Composable
+private fun <T> SingleChoiceChipRow(
+    options: List<Pair<T, String>>,
+    selectedOption: T,
+    onOptionSelected: (T) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        options.forEach { (option, label) ->
+            FilterChip(
+                selected = selectedOption == option,
+                onClick = { onOptionSelected(option) },
+                label = {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
 private fun PlayerSortingSection(
     playerSortField: PlayerSortField,
     playerSortOrder: PlayerSortOrder,
@@ -1656,39 +1618,14 @@ private fun PlayerSortingSection(
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        FilterChip(
-            selected = playerSortField == PlayerSortField.FIRST_NAME,
-            onClick = { onSortFieldChanged(PlayerSortField.FIRST_NAME) },
-            label = {
-                Text(
-                    text = "Vorname",
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            modifier = Modifier.weight(1f)
-        )
-        FilterChip(
-            selected = playerSortField == PlayerSortField.LAST_NAME,
-            onClick = { onSortFieldChanged(PlayerSortField.LAST_NAME) },
-            label = {
-                Text(
-                    text = "Nachname",
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            modifier = Modifier.weight(1f)
-        )
-    }
+    SingleChoiceChipRow(
+        options = listOf(
+            PlayerSortField.FIRST_NAME to "Vorname",
+            PlayerSortField.LAST_NAME to "Nachname"
+        ),
+        selectedOption = playerSortField,
+        onOptionSelected = onSortFieldChanged
+    )
 
     Text(
         text = "Reihenfolge",
@@ -1696,39 +1633,14 @@ private fun PlayerSortingSection(
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        FilterChip(
-            selected = playerSortOrder == PlayerSortOrder.ASCENDING,
-            onClick = { onSortOrderChanged(PlayerSortOrder.ASCENDING) },
-            label = {
-                Text(
-                    text = "Aufsteigend (A–Z)",
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            modifier = Modifier.weight(1f)
-        )
-        FilterChip(
-            selected = playerSortOrder == PlayerSortOrder.DESCENDING,
-            onClick = { onSortOrderChanged(PlayerSortOrder.DESCENDING) },
-            label = {
-                Text(
-                    text = "Absteigend (Z–A)",
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            modifier = Modifier.weight(1f)
-        )
-    }
+    SingleChoiceChipRow(
+        options = listOf(
+            PlayerSortOrder.ASCENDING to "Aufsteigend (A–Z)",
+            PlayerSortOrder.DESCENDING to "Absteigend (Z–A)"
+        ),
+        selectedOption = playerSortOrder,
+        onOptionSelected = onSortOrderChanged
+    )
 }
 
 @Composable
@@ -1747,27 +1659,11 @@ private fun ActivePlayersCutoffSection(
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        listOf(6 to "6 Monate", 12 to "12 Monate", 24 to "24 Monate").forEach { (months, label) ->
-            FilterChip(
-                selected = selectedMonths == months,
-                onClick = { onMonthsSelected(months) },
-                label = {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                },
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
+    SingleChoiceChipRow(
+        options = listOf(6 to "6 Monate", 12 to "12 Monate", 24 to "24 Monate"),
+        selectedOption = selectedMonths,
+        onOptionSelected = onMonthsSelected
+    )
 }
 
 private const val TAG = "SettingsScreen"

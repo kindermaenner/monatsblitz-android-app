@@ -433,4 +433,66 @@ class TournamentSyncManagerTest {
         assertEquals(SyncStatus.FAILED, syncManager.syncStatus.value)
         assertEquals("Turnier konnte nicht mit dem Server abgeglichen werden.", syncManager.lastSyncError.value)
     }
+
+    @Test
+    fun `triggerSync extracts plugin message for HTTP 409, 426, and 500 and handles null exception message`() = runTest {
+        coEvery { tournamentStorage.getTournamentState() } returns flowOf(TournamentState(tournamentId = 1L, finalized = false))
+        val tournament = TournamentEntity(id = 1L, remoteId = 10L, mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 1)
+        coEvery { tournamentDao.getTournament(1L) } returns TournamentWithDetails(tournament, emptyList(), emptyList())
+
+        val jsonType = "application/json".toMediaType()
+
+        // HTTP 409 with plugin message
+        coEvery { syncPlayersUseCase() } throws HttpException(
+            Response.error<Any>(409, """{"code":"conflict","message":"Paralleles Turnier existiert"}""".toResponseBody(jsonType))
+        )
+        syncManager.triggerSync(1L)
+        assertEquals(SyncStatus.FAILED, syncManager.syncStatus.value)
+        assertEquals("Konflikt (HTTP 409): Paralleles Turnier existiert", syncManager.lastSyncError.value)
+
+        // HTTP 426 with plugin message
+        coEvery { syncPlayersUseCase() } throws HttpException(
+            Response.error<Any>(426, """{"code":"upgrade","message":"Bitte App aktualisieren"}""".toResponseBody(jsonType))
+        )
+        syncManager.triggerSync(1L)
+        assertEquals("Bitte App aktualisieren", syncManager.lastSyncError.value)
+
+        // HTTP 500 with plugin message
+        coEvery { syncPlayersUseCase() } throws HttpException(
+            Response.error<Any>(500, """{"code":"err","message":"Datenbankfehler"}""".toResponseBody(jsonType))
+        )
+        syncManager.triggerSync(1L)
+        assertEquals("Server meldete HTTP 500: Datenbankfehler", syncManager.lastSyncError.value)
+
+        // Generic exception with null message falls back to simpleName
+        coEvery { syncPlayersUseCase() } throws IllegalStateException()
+        syncManager.triggerSync(1L)
+        assertEquals("Synchronisierung fehlgeschlagen: IllegalStateException", syncManager.lastSyncError.value)
+    }
+
+    @Test
+    fun `resolvePostSyncStatus handles missing tournament as synced and remaining dirty games as failed`() = runTest {
+        coEvery { tournamentStorage.getTournamentState() } returns flowOf(TournamentState(tournamentId = 1L, finalized = false))
+        coEvery { syncPlayersUseCase() } returns Unit
+        coEvery { syncTournamentUseCase() } returns Unit
+        coEvery { syncGameResultsUseCase() } returns Unit
+
+        // Tournament missing from DB + no dirty games -> SYNCED
+        coEvery { tournamentDao.getTournament(1L) } returns null
+        coEvery { gameDao.getDirtyGamesForTournament(1L) } returns emptyList()
+        syncManager.triggerSync(1L)
+        assertEquals(SyncStatus.SYNCED, syncManager.syncStatus.value)
+
+        // Synced tournament + dirty games remaining -> FAILED with game error message
+        val syncedEntity = TournamentEntity(id = 1L, remoteId = 10L, mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 1)
+        coEvery { tournamentDao.getTournament(1L) } returns TournamentWithDetails(syncedEntity, emptyList(), emptyList())
+        coEvery { gameDao.getDirtyGamesForTournament(1L) } returns listOf(
+            GameEntity(
+                id = 1L, tournamentId = 1L, player1Id = 1L, player2Id = 2L, leg = 1, result = de.kindermaenner.monatsblitz.domain.model.GameResult.Win, dirty = true
+            )
+        )
+        syncManager.triggerSync(1L)
+        assertEquals(SyncStatus.FAILED, syncManager.syncStatus.value)
+        assertEquals("Einige Spielergebnisse konnten nicht synchronisiert werden.", syncManager.lastSyncError.value)
+    }
 }

@@ -629,4 +629,114 @@ class TournamentDumpRepositoryImplTest {
             )
         }
     }
+
+    @Test
+    fun `createDump handles player without crossRef entry using defaults`() = runTest {
+        val dumpDir = tempFolder.newFolder("dumps_missing_ref")
+        val repo = TournamentDumpRepositoryImpl(
+            baseDirProvider = { dumpDir },
+            database = database
+        )
+        val tournament = TournamentEntity(
+            id = 60L,
+            mode = GameMode.BLITZ_5_0,
+            date = LocalDate.of(2026, 11, 20),
+            rounds = 1,
+            remoteId = null
+        )
+        val playerWithRef = PlayerEntity(id = 1L, remoteId = 10L, vorname = "Anna", name = "Berg", rufname = "")
+        val playerWithoutRef = PlayerEntity(id = 2L, remoteId = null, vorname = "Lukas", name = "Wolf", rufname = "")
+        val ref1 = TournamentPlayerCrossRef(tournamentId = 60L, playerId = 1L, hasLeft = false, points = 1.0, rank = 1)
+        val details = TournamentWithDetails(
+            tournament = tournament,
+            players = listOf(playerWithRef, playerWithoutRef),
+            games = emptyList(),
+            playerRefs = listOf(ref1)
+        )
+        coEvery { tournamentDao.getTournament(60L) } returns details
+        coEvery { playerDao.getPlayersByIds(listOf(1L)) } returns listOf(playerWithRef, playerWithoutRef)
+
+        val result = repo.createDump(60L)
+        assertTrue(result.isSuccess)
+        val content = File(result.getOrThrow()).readText()
+        assertTrue(content.contains("Lukas"))
+        assertTrue(content.contains("\"hasLeft\": false"))
+    }
+
+    @Test
+    fun `cleanupOldDumps safely returns when directory does not exist and ignores non-matching files`() = runTest {
+        val missingDir = File(tempFolder.root, "missing_cleanup_dir")
+        val missingRepo = TournamentDumpRepositoryImpl(
+            baseDirProvider = { missingDir },
+            database = database
+        )
+        missingRepo.cleanupOldDumps(3)
+
+        val dir = tempFolder.newFolder("cleanup_mixed")
+        val nonMatchingFile = File(dir, "notes.json").apply { writeText("{}") }
+        val nonJsonFile = File(dir, "readme.txt").apply { writeText("hi") }
+        val malformedDateFile = File(dir, "tournament_1_99999999_000000.json").apply { writeText("{}") }
+
+        val repo = TournamentDumpRepositoryImpl(
+            baseDirProvider = { dir },
+            database = database
+        )
+        repo.cleanupOldDumps(3)
+
+        assertTrue(nonMatchingFile.exists())
+        assertTrue(nonJsonFile.exists())
+        assertTrue(malformedDateFile.exists())
+    }
+
+    @Test
+    fun `restoreDump handles malformed date, null rufname, and double-round games`() = runTest {
+        val repo = TournamentDumpRepositoryImpl(
+            baseDirProvider = { tempFolder.root },
+            database = database
+        )
+
+        val jsonDump = """
+            {
+              "dumpedAt": "2026-11-08T15:00:00Z",
+              "tournamentId": 88,
+              "mode": "5+0",
+              "date": "not-a-valid-date",
+              "rounds": 2,
+              "remoteId": null,
+              "isLocalOnly": true,
+              "countsForRanking": false,
+              "label": "Doppelrunden-Test",
+              "players": [
+                { "localId": 1, "remoteId": null, "vorname": "Thomas", "name": "Weber", "rufname": null, "hasLeft": false, "points": 1.5, "rank": 1 },
+                { "localId": 2, "remoteId": null, "vorname": "Thomas", "name": "Bauer", "rufname": "", "hasLeft": false, "points": 0.5, "rank": 2 }
+              ],
+              "games": [
+                { "localGameId": 10, "player1Id": 1, "player2Id": 2, "leg": 1, "result": "Win", "remoteGameId": null, "dirty": false },
+                { "localGameId": 11, "player1Id": 1, "player2Id": 2, "leg": 2, "result": "Remis", "remoteGameId": null, "dirty": false }
+              ]
+            }
+        """.trimIndent()
+
+        coEvery { playerDao.findPlayersByName("Thomas", "Weber") } returns emptyList()
+        coEvery { playerDao.findPlayersByName("Thomas", "Bauer") } returns emptyList()
+        coEvery { playerDao.insert(match { it.name == "Weber" }) } returns 101L
+        coEvery { playerDao.insert(match { it.name == "Bauer" }) } returns 102L
+        coEvery { tournamentDao.getTournament(88L) } returns null
+        coEvery { tournamentDao.insert(any()) } returns 88L
+        coEvery { tournamentPlayerDao.upsertAll(any()) } returns Unit
+        coEvery { gameDao.upsertAll(any()) } returns listOf(10L, 11L)
+
+        val result = repo.restoreDump(jsonDump)
+        assertTrue(result.isSuccess)
+
+        coVerify {
+            playerDao.insert(match { it.vorname == "Thomas" && it.name == "Weber" && it.rufname == "" })
+            tournamentDao.insert(match { it.id == 88L && it.rounds == 2 && it.date == LocalDate.now() && it.isLocalOnly })
+            gameDao.upsertAll(match { games ->
+                games.size == 2 &&
+                    games.any { it.leg == 1 && it.result == GameResult.Win && it.player1Id == 101L && it.player2Id == 102L } &&
+                    games.any { it.leg == 2 && it.result == GameResult.Remis && it.player1Id == 101L && it.player2Id == 102L }
+            })
+        }
+    }
 }

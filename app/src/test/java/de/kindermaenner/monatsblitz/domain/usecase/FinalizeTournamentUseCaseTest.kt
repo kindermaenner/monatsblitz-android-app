@@ -209,5 +209,53 @@ class FinalizeTournamentUseCaseTest {
         coVerify(exactly = 2) { syncGameResultsUseCase.invoke() }
         coVerify(exactly = 1) { tournamentRepository.submitResultsAndFinalize(tournamentId) }
     }
+
+    @Test
+    fun `invoke still finalizes when backup dump returns failure`() = runTest {
+        val tournamentId = 13L
+        val tournament = Tournament(
+            id = tournamentId,
+            mode = GameMode.BLITZ_5_0,
+            date = LocalDate.now(),
+            rounds = 1,
+            players = emptyList(),
+            isLocalOnly = false
+        )
+        coEvery { tournamentRepository.getTournamentById(tournamentId) } returns tournament
+        coEvery { createTournamentDumpUseCase.invoke(tournamentId) } returns Result.failure(RuntimeException("Disk full"))
+
+        useCase(tournamentId)
+
+        coVerify(exactly = 1) { createTournamentDumpUseCase.invoke(tournamentId) }
+        coVerify(exactly = 1) { tournamentRepository.submitResultsAndFinalize(tournamentId) }
+    }
+
+    @Test
+    fun `invoke blocks finalization when syncGameResultsUseCase is null and unsynced games exist`() = runTest {
+        val minimalUseCase = FinalizeTournamentUseCase(
+            tournamentRepository = tournamentRepository,
+            createTournamentRankingsUseCase = createTournamentRankingsUseCase
+        )
+        val tournamentId = 14L
+        val tournament = Tournament(
+            id = tournamentId,
+            mode = GameMode.BLITZ_3_2,
+            date = LocalDate.now(),
+            rounds = 1,
+            players = emptyList(),
+            isLocalOnly = false
+        )
+        coEvery { tournamentRepository.getTournamentById(tournamentId) } returns tournament
+        coEvery { tournamentRepository.getUnsyncedGamesCount(tournamentId) } returns 2
+
+        try {
+            minimalUseCase(tournamentId)
+            fail("Should throw IllegalStateException when unsynced games exist")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message?.contains("2 ausstehend") == true)
+        }
+
+        coVerify(exactly = 0) { tournamentRepository.submitResultsAndFinalize(any()) }
+    }
 }
 

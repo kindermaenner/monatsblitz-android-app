@@ -615,4 +615,171 @@ class SettingsScreenTest {
 
         coVerify { settingsRepository.setAutoCleanupDumps(false) }
     }
+
+    @Test
+    fun settingsScreen_shareDump_startsShareChooserIntentWhenFileExists() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val tempFile = java.io.File(context.cacheDir, "tournament_42_share_test.json").apply {
+            writeText("""{"tournamentId":42}""")
+        }
+        val dumpRepo = mockk<de.kindermaenner.monatsblitz.domain.repository.TournamentDumpRepository>(relaxed = true)
+        val dummyDump = de.kindermaenner.monatsblitz.domain.model.TournamentDumpFileInfo(
+            fileName = tempFile.name,
+            filePath = tempFile.absolutePath,
+            tournamentId = 42L,
+            timestamp = "20261108",
+            sizeBytes = tempFile.length()
+        )
+        coEvery { dumpRepo.getDumpFiles() } returns listOf(dummyDump)
+        coEvery { dumpRepo.getDumpFile(tempFile.name) } returns tempFile
+
+        val viewModel = SettingsViewModel(
+            settingsRepository = settingsRepository,
+            testBackendConnectionUseCase = testBackendConnectionUseCase,
+            tournamentDumpRepository = dumpRepo
+        )
+        viewModel.loadDumps()
+
+        io.mockk.mockkStatic(androidx.core.content.FileProvider::class)
+        try {
+            every {
+                androidx.core.content.FileProvider.getUriForFile(any(), any(), tempFile)
+            } returns android.net.Uri.parse("content://de.kindermaenner.monatsblitz.fileprovider/${tempFile.name}")
+
+            composeTestRule.setContent {
+                SettingsScreen(viewModel = viewModel, onBack = {})
+            }
+            composeTestRule.waitForIdle()
+
+            composeTestRule.onNodeWithTag("share_dump_${tempFile.name}")
+                .performScrollTo()
+                .performClick()
+            composeTestRule.waitForIdle()
+
+            val shadowApp = org.robolectric.Shadows.shadowOf(context as android.app.Application)
+            val startedIntent = shadowApp.nextStartedActivity
+            org.junit.Assert.assertNotNull(startedIntent)
+            org.junit.Assert.assertEquals(android.content.Intent.ACTION_CHOOSER, startedIntent.action)
+        } finally {
+            io.mockk.unmockkStatic(androidx.core.content.FileProvider::class)
+            tempFile.delete()
+        }
+    }
+
+    @Test
+    fun settingsScreen_shareDump_handlesFileProviderExceptionGracefully() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val tempFile = java.io.File(context.cacheDir, "tournament_43_error_test.json").apply {
+            writeText("""{"tournamentId":43}""")
+        }
+        val dumpRepo = mockk<de.kindermaenner.monatsblitz.domain.repository.TournamentDumpRepository>(relaxed = true)
+        val dummyDump = de.kindermaenner.monatsblitz.domain.model.TournamentDumpFileInfo(
+            fileName = tempFile.name,
+            filePath = tempFile.absolutePath,
+            tournamentId = 43L,
+            timestamp = "20261108",
+            sizeBytes = tempFile.length()
+        )
+        coEvery { dumpRepo.getDumpFiles() } returns listOf(dummyDump)
+        coEvery { dumpRepo.getDumpFile(tempFile.name) } returns tempFile
+
+        val viewModel = SettingsViewModel(
+            settingsRepository = settingsRepository,
+            testBackendConnectionUseCase = testBackendConnectionUseCase,
+            tournamentDumpRepository = dumpRepo
+        )
+        viewModel.loadDumps()
+
+        io.mockk.mockkStatic(androidx.core.content.FileProvider::class)
+        try {
+            every {
+                androidx.core.content.FileProvider.getUriForFile(any(), any(), tempFile)
+            } throws IllegalArgumentException("Unconfigured root")
+
+            composeTestRule.setContent {
+                SettingsScreen(viewModel = viewModel, onBack = {})
+            }
+            composeTestRule.waitForIdle()
+
+            composeTestRule.onNodeWithTag("share_dump_${tempFile.name}")
+                .performScrollTo()
+                .performClick()
+            composeTestRule.waitForIdle()
+            // Should catch exception cleanly without crashing
+        } finally {
+            io.mockk.unmockkStatic(androidx.core.content.FileProvider::class)
+            tempFile.delete()
+        }
+    }
+
+    @Test
+    fun restoreConfirmDialog_invokesConfirmAndDismissCallbacks() {
+        var confirmed = false
+        var dismissed = false
+
+        composeTestRule.setContent {
+            RestoreConfirmDialog(
+                onConfirm = { confirmed = true },
+                onDismiss = { dismissed = true }
+            )
+        }
+
+        composeTestRule.onNodeWithText("Backup wiederherstellen?").assertExists()
+        composeTestRule.onNodeWithText("Wiederherstellen").performClick()
+        assertTrue(confirmed)
+
+        composeTestRule.onNodeWithText("Abbrechen").performClick()
+        assertTrue(dismissed)
+    }
+
+    @Test
+    fun readBackupDumpFromUri_returnsContentOrNullOnBlankOrError() {
+        val uri = android.net.Uri.parse("content://example/backup.json")
+        val contentResolver = mockk<android.content.ContentResolver>()
+        val context = mockk<android.content.Context>()
+        every { context.contentResolver } returns contentResolver
+
+        every { contentResolver.openInputStream(uri) } returns java.io.ByteArrayInputStream("""{"tournamentId":99}""".toByteArray())
+        org.junit.Assert.assertEquals("""{"tournamentId":99}""", readBackupDumpFromUri(context, uri))
+
+        every { contentResolver.openInputStream(uri) } returns java.io.ByteArrayInputStream("   ".toByteArray())
+        org.junit.Assert.assertNull(readBackupDumpFromUri(context, uri))
+
+        every { contentResolver.openInputStream(uri) } throws java.io.IOException("Permission denied")
+        org.junit.Assert.assertNull(readBackupDumpFromUri(context, uri))
+    }
+
+    @Test
+    fun handleQrScanRawValue_appliesValidConfigAndReportsErrorsOnInvalidOrNull() {
+        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        var appliedConfig: de.kindermaenner.monatsblitz.domain.model.QrSetupConfig? = null
+
+        handleQrScanRawValue(
+            rawValue = """{"url":"https://verein.example.de","key":"abc-123","mode_type":"fixed","fixed_mode":"5+0"}""",
+            onValidConfig = {
+                appliedConfig = it
+                viewModel.applyQrConfig(it)
+            },
+            onInvalidQr = { viewModel.onQrScanError(it) }
+        )
+
+        org.junit.Assert.assertNotNull(appliedConfig)
+        org.junit.Assert.assertEquals("https://verein.example.de", viewModel.serverUrlInput.value)
+        org.junit.Assert.assertEquals("abc-123", viewModel.apiKeyInput.value)
+
+        handleQrScanRawValue(
+            rawValue = "ungueltiger-qr-inhalt",
+            onValidConfig = { org.junit.Assert.fail("Should not parse invalid QR") },
+            onInvalidQr = { viewModel.onQrScanError(it) }
+        )
+        assertTrue(viewModel.testResult.value is ConnectionTestResult.Error)
+
+        var nullErrorMsg: String? = null
+        handleQrScanRawValue(
+            rawValue = null,
+            onValidConfig = { org.junit.Assert.fail("Should not parse null QR") },
+            onInvalidQr = { nullErrorMsg = it }
+        )
+        org.junit.Assert.assertNotNull(nullErrorMsg)
+    }
 }

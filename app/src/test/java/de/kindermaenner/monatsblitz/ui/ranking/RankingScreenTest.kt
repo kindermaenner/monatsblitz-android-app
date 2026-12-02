@@ -482,4 +482,124 @@ class RankingScreenTest {
         // Clean up coroutine
         deferred.complete(Unit)
     }
+
+    @Test
+    fun rankingScreen_topBarPdfExportClick_invokesPdfGeneratorWhenTournamentPresent() {
+        val tournamentId = 1L
+        val rankingItems = listOf(TournamentRankingItem(playerId = 1L, rank = 1, name = "Anna Berg", points = 2.0))
+        val tournament = Tournament(
+            id = tournamentId,
+            date = LocalDate.of(2026, 12, 1),
+            mode = GameMode.BLITZ_5_0,
+            rounds = 1,
+            players = listOf(Player(1L, "Berg", "Anna")),
+            isLocalOnly = false
+        )
+
+        every { tournamentRepository.observeTournamentRanking(tournamentId) } returns flowOf(rankingItems)
+        every { tournamentRepository.observeTournament(tournamentId) } returns flowOf(tournament)
+
+        val viewModel = RankingViewModel(tournamentId, tournamentRepository, mockk(relaxed = true))
+
+        io.mockk.mockkObject(de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator)
+        try {
+            every {
+                de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator.generateAndSharePdf(any(), any(), any())
+            } returns Unit
+
+            composeTestRule.setContent {
+                RankingScreen(viewModel = viewModel, onBack = {})
+            }
+            composeTestRule.waitForIdle()
+
+            composeTestRule.onNodeWithTag("export_pdf_button").performClick()
+            composeTestRule.waitForIdle()
+
+            io.mockk.verify(exactly = 1) {
+                de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator.generateAndSharePdf(
+                    context = any(),
+                    tournament = tournament,
+                    rankingRows = any()
+                )
+            }
+        } finally {
+            io.mockk.unmockkObject(de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator)
+        }
+    }
+
+    @Test
+    fun rankingScreen_topBarPdfExportClick_doesNothingWhenTournamentIsNull() {
+        val tournamentId = 2L
+        val rankingItems = listOf(TournamentRankingItem(playerId = 1L, rank = 1, name = "Anna Berg", points = 2.0))
+        every { tournamentRepository.observeTournamentRanking(tournamentId) } returns flowOf(rankingItems)
+        every { tournamentRepository.observeTournament(tournamentId) } returns flowOf(null)
+
+        val viewModel = RankingViewModel(tournamentId, tournamentRepository, mockk(relaxed = true))
+
+        io.mockk.mockkObject(de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator)
+        try {
+            composeTestRule.setContent {
+                RankingScreen(viewModel = viewModel, onBack = {})
+            }
+            composeTestRule.waitForIdle()
+
+            composeTestRule.onNodeWithTag("export_pdf_button").performClick()
+            composeTestRule.waitForIdle()
+
+            io.mockk.verify(exactly = 0) {
+                de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator.generateAndSharePdf(any(), any(), any())
+            }
+        } finally {
+            io.mockk.unmockkObject(de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator)
+        }
+    }
+
+    @Test
+    fun rankingScreen_finalizeSuccessDialog_exportPdfButtonClick_invokesPdfGenerator() {
+        val tournamentId = 3L
+        val rankingItems = listOf(TournamentRankingItem(playerId = 1L, rank = 1, name = "Lukas Wolf", points = 3.0))
+        val offlineTournament = Tournament(
+            id = tournamentId,
+            date = LocalDate.of(2026, 12, 2),
+            mode = GameMode.BLITZ_3_2,
+            rounds = 1,
+            players = listOf(Player(1L, "Wolf", "Lukas")),
+            isLocalOnly = true
+        )
+
+        every { tournamentRepository.observeTournamentRanking(tournamentId) } returns flowOf(rankingItems)
+        every { tournamentRepository.observeTournament(tournamentId) } returns flowOf(offlineTournament)
+
+        val finalizeUseCase = mockk<de.kindermaenner.monatsblitz.domain.usecase.FinalizeTournamentUseCase>()
+        io.mockk.coEvery { finalizeUseCase(tournamentId) } returns Unit
+
+        val viewModel = RankingViewModel(tournamentId, tournamentRepository, finalizeUseCase)
+
+        io.mockk.mockkObject(de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator)
+        try {
+            every {
+                de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator.generateAndSharePdf(any(), any(), any())
+            } returns Unit
+
+            composeTestRule.setContent {
+                RankingScreen(viewModel = viewModel, onBack = {})
+            }
+
+            viewModel.finalizeTournament()
+            composeTestRule.waitForIdle()
+
+            composeTestRule.onNodeWithTag("finalize_export_pdf_button").performClick()
+            composeTestRule.waitForIdle()
+
+            io.mockk.verify(exactly = 1) {
+                de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator.generateAndSharePdf(
+                    context = any(),
+                    tournament = offlineTournament,
+                    rankingRows = any()
+                )
+            }
+        } finally {
+            io.mockk.unmockkObject(de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator)
+        }
+    }
 }

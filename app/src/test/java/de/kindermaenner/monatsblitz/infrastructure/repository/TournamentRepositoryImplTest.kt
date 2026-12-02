@@ -2054,4 +2054,54 @@ class TournamentRepositoryImplTest {
         assertEquals(1L, resultId)
         coVerify { gameDao.insertAll(emptyList()) }
     }
+
+    @Test
+    fun `getActiveOpenTournamentId returns null when storage state is null or finalized`() = runTest {
+        coEvery { tournamentStorage.getTournamentState() } returns flowOf(null)
+        org.junit.Assert.assertNull(repository.getActiveOpenTournamentId())
+
+        coEvery { tournamentStorage.getTournamentState() } returns flowOf(
+            de.kindermaenner.monatsblitz.infrastructure.TournamentState(tournamentId = 10L, finalized = true)
+        )
+        org.junit.Assert.assertNull(repository.getActiveOpenTournamentId())
+    }
+
+    @Test
+    fun `getActiveOpenTournamentId returns local id when api is null or tournament has no remoteId`() = runTest {
+        coEvery { tournamentStorage.getTournamentState() } returns flowOf(
+            de.kindermaenner.monatsblitz.infrastructure.TournamentState(tournamentId = 15L, finalized = false)
+        )
+        assertEquals(15L, repository.getActiveOpenTournamentId())
+
+        val api = mockk<de.kindermaenner.monatsblitz.infrastructure.api.MonatsblitzApi>()
+        val repoWithApi = TournamentRepositoryImpl(
+            tournamentDao, tournamentPlayerDao, gameDao, database, tournamentStorage, monatsblitzApi = api
+        )
+        val localOnlyEntity = TournamentEntity(id = 15L, remoteId = null, mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 1)
+        coEvery { tournamentDao.getTournament(15L) } returns TournamentWithDetails(localOnlyEntity, emptyList(), emptyList())
+
+        assertEquals(15L, repoWithApi.getActiveOpenTournamentId())
+    }
+
+    @Test
+    fun `getActiveOpenTournamentId finalizes locally when remote is finalized and falls back to local id on network error`() = runTest {
+        val api = mockk<de.kindermaenner.monatsblitz.infrastructure.api.MonatsblitzApi>()
+        val repoWithApi = TournamentRepositoryImpl(
+            tournamentDao, tournamentPlayerDao, gameDao, database, tournamentStorage, monatsblitzApi = api
+        )
+        coEvery { tournamentStorage.getTournamentState() } returns flowOf(
+            de.kindermaenner.monatsblitz.infrastructure.TournamentState(tournamentId = 20L, finalized = false)
+        )
+        val syncedEntity = TournamentEntity(id = 20L, remoteId = 77L, mode = GameMode.BLITZ_5_0, date = LocalDate.now(), rounds = 1)
+        coEvery { tournamentDao.getTournament(20L) } returns TournamentWithDetails(syncedEntity, emptyList(), emptyList())
+
+        coEvery { api.getTournament(77) } returns de.kindermaenner.monatsblitz.infrastructure.api.dto.TournamentDto(
+            id = 77, date = "2026-12-01", mode = "5+0", roundCount = 1, status = "finalized"
+        )
+        org.junit.Assert.assertNull(repoWithApi.getActiveOpenTournamentId())
+        coVerify(exactly = 1) { tournamentStorage.finalizeTournament() }
+
+        coEvery { api.getTournament(77) } throws java.io.IOException("Offline")
+        assertEquals(20L, repoWithApi.getActiveOpenTournamentId())
+    }
 }

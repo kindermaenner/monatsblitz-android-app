@@ -63,4 +63,60 @@ class NetworkSyncObserverTest {
 
         coVerify(exactly = 0) { tournamentSyncService.checkInitialStatus(any()) }
     }
+
+    @Test
+    fun `registered networkCallback onAvailable triggers checkInitialStatus`() = runTest {
+        coEvery { tournamentStorage.getTournamentState() } returns flowOf(TournamentState(tournamentId = 77L, finalized = false))
+        val callbackSlot = io.mockk.slot<ConnectivityManager.NetworkCallback>()
+        io.mockk.every { connectivityManager.registerDefaultNetworkCallback(capture(callbackSlot)) } returns Unit
+
+        val observer = NetworkSyncObserver(
+            connectivityManager = connectivityManager,
+            tournamentStorage = tournamentStorage,
+            tournamentSyncService = tournamentSyncService,
+            scope = kotlinx.coroutines.CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+        )
+
+        observer.start()
+        callbackSlot.captured.onAvailable(mockk())
+
+        coVerify(exactly = 1) { tournamentSyncService.checkInitialStatus(77L) }
+    }
+
+    @Test
+    fun `onNetworkAvailable does nothing when tournamentState is null`() = runTest {
+        coEvery { tournamentStorage.getTournamentState() } returns flowOf(null)
+        val observer = NetworkSyncObserver(
+            connectivityManager = connectivityManager,
+            tournamentStorage = tournamentStorage,
+            tournamentSyncService = tournamentSyncService,
+            scope = kotlinx.coroutines.CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+        )
+
+        observer.onNetworkAvailable().join()
+
+        coVerify(exactly = 0) { tournamentSyncService.checkInitialStatus(any()) }
+    }
+
+    @Test
+    fun `start and stop handle null connectivityManager and exceptions gracefully`() {
+        val nullObserver = NetworkSyncObserver(
+            connectivityManager = null,
+            tournamentStorage = tournamentStorage,
+            tournamentSyncService = tournamentSyncService
+        )
+        nullObserver.start()
+        nullObserver.stop()
+
+        io.mockk.every { connectivityManager.registerDefaultNetworkCallback(any()) } throws SecurityException("No permission")
+        io.mockk.every { connectivityManager.unregisterNetworkCallback(any<ConnectivityManager.NetworkCallback>()) } throws IllegalArgumentException("Not registered")
+
+        val throwingObserver = NetworkSyncObserver(
+            connectivityManager = connectivityManager,
+            tournamentStorage = tournamentStorage,
+            tournamentSyncService = tournamentSyncService
+        )
+        throwingObserver.start()
+        throwingObserver.stop()
+    }
 }

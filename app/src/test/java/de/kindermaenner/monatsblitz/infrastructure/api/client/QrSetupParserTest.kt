@@ -175,4 +175,40 @@ class QrSetupParserTest {
         assertNull(config?.fixedMode)
         assertNull(config?.rotationModes)
     }
+
+    @Test
+    fun `parses case-insensitive mode types and filters blank entries in json rotation modes`() {
+        val json = """{
+            "url": "https://example.com",
+            "key": "secret",
+            "mode_type": "  RoTaTiOn  ",
+            "fixed_mode": "  5+0  ",
+            "rotation_modes": [" 3+2 ", "", "  ", "5+0"]
+        }"""
+        val config = QrSetupParser.parse(json)
+
+        assertNotNull(config)
+        assertEquals(ModePreselectionType.ROTATION, config?.modePreselectionType)
+        assertEquals("5+0", config?.fixedMode)
+        assertEquals(listOf("3+2", "5+0"), config?.rotationModes)
+    }
+
+    @Test
+    fun `returns null for unmatched braces and blank uri credentials`() {
+        assertNull(QrSetupParser.parse("""{"url":"https://example.com","key":"secret""""))
+        assertNull(QrSetupParser.parse("""url":"https://example.com","key":"secret"}"""))
+        assertNull(QrSetupParser.parse("monatsblitz://setup?url=%20%20&key=secret"))
+        assertNull(QrSetupParser.parse("monatsblitz://setup?url=https%3A%2F%2Fexample.com&key=%20"))
+    }
+
+    @Test
+    fun `parses uri with none mode, blank fixed mode, and mixed rotation modes`() {
+        val uri = "monatsblitz://setup?url=https%3A%2F%2Fexample.com&key=secret&mode_type=NONE&fixed_mode=%20%20&rotation_modes=3%2B2%2C%20%2C5%2B0"
+        val config = QrSetupParser.parse(uri)
+
+        assertNotNull(config)
+        assertEquals(ModePreselectionType.NONE, config?.modePreselectionType)
+        assertNull(config?.fixedMode)
+        assertEquals(listOf("3+2", "5+0"), config?.rotationModes)
+    }
 }

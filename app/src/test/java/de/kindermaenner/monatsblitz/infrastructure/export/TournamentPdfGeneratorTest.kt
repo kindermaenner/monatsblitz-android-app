@@ -605,4 +605,95 @@ class TournamentPdfGeneratorTest {
         assertTrue(file.exists())
         assertTrue(file.length() > 0)
     }
+
+    @Test
+    fun generatePdf_veryLargeTournament_paginatesRankingAndCrosstableAndUsesCompactCells() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val players = (1L..48L).map { i -> Player(i, "Nachname$i", "Vorname$i") }
+        val rankingRows = players.mapIndexed { idx, p ->
+            RankingRowData(rank = idx + 1, name = p.vorname, points = (48 - idx) * 0.5, playerId = p.id)
+        }
+        val tournament = Tournament(
+            id = 301L,
+            mode = GameMode.BLITZ_3_2,
+            date = LocalDate.of(2026, 12, 2),
+            rounds = 1,
+            players = players,
+            games = emptyMap()
+        )
+
+        val file = TournamentPdfGenerator.generatePdf(context, tournament, rankingRows)
+
+        assertTrue(file.exists())
+        assertTrue("Expected >= 3 pages for 48-player tournament, got ${ShadowPdfDocument.pageCount}", ShadowPdfDocument.pageCount >= 3)
+        val allDrawnTexts = ShadowPdfDocument.startedCanvases.flatMap { it.drawnTexts }
+        assertTrue(allDrawnTexts.contains("Endstand / Rangliste"))
+        assertTrue(allDrawnTexts.contains("Kreuztabelle"))
+        assertTrue(allDrawnTexts.contains("Vorname48 Nachname48"))
+    }
+
+    @Test
+    fun generatePdf_withExplicitCrosstableRows_usesProvidedRowsDirectly() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val p1 = Player(1L, "Berg", "Anna")
+        val tournament = Tournament(
+            id = 302L,
+            mode = GameMode.BLITZ_5_0,
+            date = LocalDate.of(2026, 12, 2),
+            rounds = 2,
+            players = listOf(p1),
+            games = emptyMap()
+        )
+        val rankingRows = listOf(RankingRowData(rank = 1, name = "Anna Berg", points = 1.0, playerId = 1L))
+        val customRows = listOf(
+            de.kindermaenner.monatsblitz.ui.crosstable.components.CrosstableRowData(
+                rowIndex = 0,
+                playerId = 1L,
+                playerName = "Benutzerdefinierte Zeile",
+                totalPoints = 1.0,
+                results = listOf("x"),
+                isWithdrawn = false
+            )
+        )
+
+        val file = TournamentPdfGenerator.generatePdf(context, tournament, rankingRows, crosstableRows = customRows)
+
+        assertTrue(file.exists())
+        val allDrawnTexts = ShadowPdfDocument.startedCanvases.flatMap { it.drawnTexts }
+        assertTrue(allDrawnTexts.contains("Kreuztabelle"))
+        assertTrue(allDrawnTexts.any { it.contains("Benutzerdefinierte") })
+    }
+
+    @Test
+    fun ellipsizeText_and_resolvePdfPlayerBaseName_handleBoundaryConditionsSafely() {
+        val zeroMeasurePaint = object : Paint() {
+            override fun measureText(text: String): Float = 0f
+        }
+        assertEquals(
+            "1. Anna Berg",
+            TournamentPdfGenerator.ellipsizeText("1. ", "Anna Berg", "", zeroMeasurePaint, maxWidth = 50f)
+        )
+        assertEquals(
+            "1. Anna Berg",
+            TournamentPdfGenerator.ellipsizeText("1. ", "Anna Berg", "", zeroMeasurePaint, maxWidth = 0f)
+        )
+
+        val wideCharPaint = object : Paint() {
+            override fun measureText(text: String): Float = text.length * 10f
+        }
+        // fixedWidth ("1. … (z)" = 80f) >= maxWidth (50f) triggers fallback full-string trimming
+        val ultraNarrow = TournamentPdfGenerator.ellipsizeText(
+            prefix = "1. ",
+            body = "Lukas Wolf",
+            suffix = " (z)",
+            paint = wideCharPaint,
+            maxWidth = 50f
+        )
+        assertTrue(ultraNarrow.endsWith("…"))
+        assertTrue(wideCharPaint.measureText(ultraNarrow) <= 50f)
+
+        // resolvePdfPlayerBaseName when player is null
+        assertEquals("Lukas Wolf", TournamentPdfGenerator.resolvePdfPlayerBaseName(null, "Lukas Wolf (z)"))
+        assertEquals("Anna Berg", TournamentPdfGenerator.resolvePdfPlayerBaseName(null, "Anna Berg"))
+    }
 }

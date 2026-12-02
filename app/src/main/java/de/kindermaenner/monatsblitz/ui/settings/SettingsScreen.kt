@@ -1,6 +1,8 @@
 package de.kindermaenner.monatsblitz.ui.settings
 
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -91,6 +93,7 @@ import de.kindermaenner.monatsblitz.domain.model.GameMode
 import de.kindermaenner.monatsblitz.domain.model.ModePreselectionType
 import de.kindermaenner.monatsblitz.domain.model.PlayerSortField
 import de.kindermaenner.monatsblitz.domain.model.PlayerSortOrder
+import de.kindermaenner.monatsblitz.domain.model.QrSetupConfig
 import de.kindermaenner.monatsblitz.domain.model.TournamentDumpFileInfo
 import de.kindermaenner.monatsblitz.domain.usecase.ConnectionTestResult
 import de.kindermaenner.monatsblitz.infrastructure.api.client.QrSetupParser
@@ -250,13 +253,11 @@ fun SettingsScreen(
                 onScanQr = {
                     barcodeScanner.startScan()
                         .addOnSuccessListener { barcode ->
-                            val raw = barcode.rawValue
-                            val config = raw?.let { QrSetupParser.parse(it) }
-                            if (config != null) {
-                                viewModel.applyQrConfig(config)
-                            } else {
-                                viewModel.onQrScanError("Der gescannte QR-Code enthält keine gültigen Monatsblitz-Daten.")
-                            }
+                            handleQrScanRawValue(
+                                rawValue = barcode.rawValue,
+                                onValidConfig = { viewModel.applyQrConfig(it) },
+                                onInvalidQr = { viewModel.onQrScanError(it) }
+                            )
                         }
                 },
                 onServerUrlChanged = { viewModel.onServerUrlChanged(it) },
@@ -786,14 +787,10 @@ private fun AdminSection(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            try {
-                val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                if (!content.isNullOrBlank()) {
-                    pendingDumpContent = content
-                    showRestoreConfirmDialog = true
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Fehler beim Lesen des Backup-Dumps", e)
+            val content = readBackupDumpFromUri(context, uri)
+            if (content != null) {
+                pendingDumpContent = content
+                showRestoreConfirmDialog = true
             }
         }
     }
@@ -1152,8 +1149,33 @@ private fun AdminFeedbackBanner(
     }
 }
 
+internal fun handleQrScanRawValue(
+    rawValue: String?,
+    onValidConfig: (QrSetupConfig) -> Unit,
+    onInvalidQr: (String) -> Unit
+) {
+    val config = rawValue?.let { QrSetupParser.parse(it) }
+    if (config != null) {
+        onValidConfig(config)
+    } else {
+        onInvalidQr("Der gescannte QR-Code enthält keine gültigen Monatsblitz-Daten.")
+    }
+}
+
+internal fun readBackupDumpFromUri(context: Context, uri: Uri): String? {
+    return try {
+        context.contentResolver.openInputStream(uri)
+            ?.bufferedReader()
+            ?.use { it.readText() }
+            ?.takeIf { it.isNotBlank() }
+    } catch (e: Exception) {
+        Log.e(TAG, "Fehler beim Lesen des Backup-Dumps", e)
+        null
+    }
+}
+
 @Composable
-private fun RestoreConfirmDialog(
+internal fun RestoreConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {

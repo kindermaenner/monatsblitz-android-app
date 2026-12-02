@@ -1721,7 +1721,7 @@ class TournamentRepositoryImplTest {
             mode = GameMode.BLITZ_3_2,
             date = LocalDate.now(),
             rounds = 1,
-            remoteId = 100L,
+            remoteId = null,
             isLocalOnly = false,
             dirty = true
         )

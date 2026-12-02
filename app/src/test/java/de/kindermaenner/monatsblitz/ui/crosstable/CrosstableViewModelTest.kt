@@ -679,4 +679,52 @@ class CrosstableViewModelTest {
         // When display names, surnames and forenames are identical, tie is broken by ID (2L before 10L)
         assertEquals(listOf(2L, 10L), playerIds)
     }
+
+    @Test
+    fun `uiState sorts colliding forenames, nicknames, and umlauts consistently and maps results accurately`() = runTest {
+        val andreas = Player(10L, "Berger", "Andreas", rufname = "Andy")
+        val jonas = Player(20L, "Weber", "Jonas")
+        val thomasW = Player(30L, "Weber", "Thomas")
+        val thomasB = Player(40L, "Bauer", "Thomas")
+        val anton = Player(50L, "Krüger", "Anton")
+
+        val games = mapOf(
+            1L to Game(1L, 30L, 40L, leg = 1, result = GameResult.Win), // Thomas Weber beats Thomas Bauer
+            2L to Game(2L, 10L, 30L, leg = 1, result = GameResult.Remis) // Andy draws Thomas Weber
+        )
+        val tournament = Tournament(
+            id = 5L,
+            mode = GameMode.BLITZ_5_0,
+            date = LocalDate.of(2026, 12, 2),
+            rounds = 1,
+            players = listOf(thomasW, anton, thomasB, jonas, andreas),
+            games = games,
+            withdrawnPlayerIds = setOf(40L)
+        )
+        coEvery { repository.observeTournament(5L) } returns flowOf(tournament)
+
+        val viewModel = CrosstableViewModel(
+            repository = repository,
+            setGameResultUseCase = setGameResultUseCase,
+            createTournamentRankingsUseCase = createTournamentRankingsUseCase,
+            calculatePlayerPointsUseCase = calculatePlayerPointsUseCase,
+            tournamentId = 5L
+        )
+
+        val state = viewModel.uiState.first { it.tournament != null }
+        assertEquals(
+            listOf("Andy", "Anton", "Jonas", "Thomas B.", "Thomas W."),
+            state.rows.map { it.playerName }
+        )
+
+        val thomasBRow = state.rows.first { it.playerId == 40L }
+        val thomasWRow = state.rows.first { it.playerId == 30L }
+        assertEquals(true, thomasBRow.isWithdrawn)
+        assertEquals(false, thomasWRow.isWithdrawn)
+        assertEquals(0.0, thomasBRow.totalPoints, 0.001)
+        assertEquals(1.5, thomasWRow.totalPoints, 0.001)
+        // Thomas B. (index 3) vs Thomas W. (index 4) = "0"; Thomas W. vs Thomas B. = "1"
+        assertEquals("0", thomasBRow.results[4])
+        assertEquals("1", thomasWRow.results[3])
+    }
 }

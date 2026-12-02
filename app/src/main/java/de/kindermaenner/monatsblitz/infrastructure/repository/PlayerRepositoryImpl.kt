@@ -89,9 +89,22 @@ class PlayerRepositoryImpl(
                     remotePlayer.vorname.trim(),
                     remotePlayer.name.trim(),
                     remotePlayer.rufname.trim()
+                ).firstOrNull() ?: playerDao.findPlayersByName(
+                    remotePlayer.vorname.trim(),
+                    remotePlayer.name.trim()
                 ).firstOrNull()
                 if (existingByName != null) {
-                    playerDao.setRemoteId(playerId = existingByName.id, remoteId = remoteId)
+                    playerDao.update(
+                        existingByName.copy(
+                            remoteId = remoteId,
+                            name = remotePlayer.name.trim(),
+                            vorname = remotePlayer.vorname.trim(),
+                            rufname = remotePlayer.rufname.trim(),
+                            lastParticipated = remotePlayer.lastParticipated,
+                            dirty = false,
+                            isLocal = false
+                        )
+                    )
                 } else {
                     playerDao.insert(
                         remotePlayer.copy(

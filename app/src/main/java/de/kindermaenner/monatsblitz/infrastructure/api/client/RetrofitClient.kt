@@ -35,7 +35,8 @@ object RetrofitClient {
         return retrofit.create(MonatsblitzApi::class.java)
     }
 
-    fun createApi(apiKey: String, baseUrl: String = "https://www.sg-koenigslutter.de/wp-json/monatsblitz/v1/"): MonatsblitzApi {
+    fun createApi(apiKey: String, baseUrl: String): MonatsblitzApi {
+        require(baseUrl.isNotBlank()) { "Server-Adresse darf nicht leer sein" }
         val okHttpClient = OkHttpClient.Builder()
             .addInterceptor(ApiKeyInterceptor(apiKey))
             .build()

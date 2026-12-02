@@ -67,7 +67,7 @@ class RankingViewModel(
                     mapToRankingRow(item, tournament, shortNameMap)
                 }
                 val count = tournament?.games?.values?.count {
-                    it.result == GameResult.Open
+                    it.leg <= tournament.rounds && it.result == GameResult.Open
                 }
                 if (count != null) {
                     openGamesCount = count
@@ -109,7 +109,7 @@ class RankingViewModel(
         viewModelScope.launch {
             tournamentFlow.collect { tournament ->
                 val count = tournament?.games?.values?.count {
-                    it.result == GameResult.Open
+                    it.leg <= tournament.rounds && it.result == GameResult.Open
                 } ?: 0
                 openGamesCount = count
                 val currentReady = _uiState.value as? RankingUiState.Ready

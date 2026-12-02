@@ -70,14 +70,20 @@ class TournamentDaoTest : DaoTest() {
     }
 
     @Test
-    fun updateTournamentRounds_updatesRoundsAndSetsDirtyTrue() = runTest {
-        val id = tournamentDao.insert(TournamentEntity(mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 1, dirty = false, remoteId = 10L))
+    fun updateTournamentRounds_setsDirtyOnlyWhenUnsynced() = runTest {
+        val unsyncedId = tournamentDao.insert(TournamentEntity(mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 1, dirty = false, remoteId = null))
+        val syncedId = tournamentDao.insert(TournamentEntity(mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 1, dirty = false, remoteId = 10L))
 
-        tournamentDao.updateTournamentRounds(id, 2)
+        tournamentDao.updateTournamentRounds(unsyncedId, 2)
+        tournamentDao.updateTournamentRounds(syncedId, 2)
 
-        val updated = tournamentDao.getTournament(id)?.tournament
-        assertEquals(2, updated?.rounds)
-        assertEquals(true, updated?.dirty)
+        val updatedUnsynced = tournamentDao.getTournament(unsyncedId)?.tournament
+        assertEquals(2, updatedUnsynced?.rounds)
+        assertEquals(true, updatedUnsynced?.dirty)
+
+        val updatedSynced = tournamentDao.getTournament(syncedId)?.tournament
+        assertEquals(2, updatedSynced?.rounds)
+        assertEquals(false, updatedSynced?.dirty)
     }
 
     @Test

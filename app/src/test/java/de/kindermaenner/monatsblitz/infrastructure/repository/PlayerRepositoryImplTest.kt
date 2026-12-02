@@ -118,9 +118,39 @@ class PlayerRepositoryImplTest {
 
         repository.syncPlayers()
 
-        coVerify { playerDao.setRemoteId(playerId = 12L, remoteId = 400L) }
+        coVerify {
+            playerDao.update(
+                match { it.id == 12L && it.remoteId == 400L && !it.isLocal && !it.dirty }
+            )
+        }
         coVerify(exactly = 0) { playerDao.insert(any()) }
-        coVerify(exactly = 0) { playerDao.update(any()) }
+    }
+
+    @Test
+    fun `syncPlayers falls back to findPlayersByName when rufname differs and updates existing player without duplicate`() = runTest {
+        coEvery { playerDao.getDirtyPlayers() } returns emptyList()
+        val remoteDto = PlayerDto(id = 405L, surname = "Berger", forename = "Andreas", rufname = "Andy", lastParticipated = "2026-12-01")
+        coEvery { remoteDataSource.getPlayers() } returns listOf(remoteDto)
+        coEvery { playerDao.getPlayerByRemoteId(405L) } returns null
+        coEvery { playerDao.findPlayersByNameAndRufname("Andreas", "Berger", "Andy") } returns emptyList()
+        val existingLocal = PlayerEntity(id = 15L, remoteId = null, name = "Berger", vorname = "Andreas", rufname = "", dirty = false, isLocal = true)
+        coEvery { playerDao.findPlayersByName("Andreas", "Berger") } returns listOf(existingLocal)
+
+        repository.syncPlayers()
+
+        coVerify {
+            playerDao.update(
+                match {
+                    it.id == 15L &&
+                        it.remoteId == 405L &&
+                        it.rufname == "Andy" &&
+                        it.lastParticipated == "2026-12-01" &&
+                        !it.isLocal &&
+                        !it.dirty
+                }
+            )
+        }
+        coVerify(exactly = 0) { playerDao.insert(any()) }
     }
 
     @Test

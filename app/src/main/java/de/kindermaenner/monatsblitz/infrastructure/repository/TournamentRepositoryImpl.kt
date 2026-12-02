@@ -149,7 +149,21 @@ class TournamentRepositoryImpl(
     }
 
     override suspend fun saveRankings(rankings: List<PlayerRankingEntry>) {
-        val entities = rankings.map { it.toEntity() }
+        if (rankings.isEmpty()) {
+            tournamentPlayerDao.upsertAll(emptyList())
+            return
+        }
+        val existingHasLeftByTournament = rankings
+            .map { it.tournamentId }
+            .distinct()
+            .associateWith { tournamentId ->
+                tournamentPlayerDao.getRankingForTournament(tournamentId)
+                    .associate { it.playerId to it.hasLeft }
+            }
+        val entities = rankings.map { entry ->
+            val hasLeft = existingHasLeftByTournament[entry.tournamentId]?.get(entry.playerId) ?: false
+            entry.toEntity().copy(hasLeft = hasLeft)
+        }
         tournamentPlayerDao.upsertAll(entities)
     }
 
@@ -260,11 +274,15 @@ class TournamentRepositoryImpl(
     }
 
     private fun isPastForfeitDraw(playerId: Long, games: List<GameEntity>): Boolean {
-        val past = games.firstOrNull {
-            (it.player1Id == playerId || it.player2Id == playerId) &&
-                (it.result == GameResult.ForfeitDraw || it.result == GameResult.ForfeitLoss || it.result == GameResult.ForfeitWin)
+        val playerGames = games.filter { it.player1Id == playerId || it.player2Id == playerId }
+        val hasOwnForfeitLoss = playerGames.any { game ->
+            (game.player1Id == playerId && game.result == GameResult.ForfeitLoss) ||
+                (game.player2Id == playerId && game.result == GameResult.ForfeitWin)
         }
-        return past?.result == GameResult.ForfeitDraw
+        if (hasOwnForfeitLoss) {
+            return false
+        }
+        return playerGames.any { it.result == GameResult.ForfeitDraw }
     }
 
     private fun determineInitialResultForAddedPlayer(
@@ -357,7 +375,10 @@ class TournamentRepositoryImpl(
             tournamentDao.updateTournamentRounds(tournamentId, rounds)
         }
 
-        syncTournamentRoundsUpdate(tournamentWithDetails.tournament.isLocalOnly)
+        syncTournamentRoundsUpdate(
+            isLocalOnly = tournamentWithDetails.tournament.isLocalOnly,
+            remoteId = tournamentWithDetails.tournament.remoteId
+        )
     }
 
     private fun determineInitialResultForLeg2(
@@ -422,8 +443,8 @@ class TournamentRepositoryImpl(
         return newGames
     }
 
-    private suspend fun syncTournamentRoundsUpdate(isLocalOnly: Boolean) {
-        if (!isLocalOnly && monatsblitzApi != null) {
+    private suspend fun syncTournamentRoundsUpdate(isLocalOnly: Boolean, remoteId: Long?) {
+        if (!isLocalOnly && remoteId == null && monatsblitzApi != null) {
             try {
                 syncDirtyTournaments()
             } catch (e: Exception) {
@@ -438,6 +459,11 @@ class TournamentRepositoryImpl(
         val dirtyTournaments = tournamentDao.getDirtyTournaments()
         Log.i(TAG, "syncDirtyTournaments: found ${dirtyTournaments.size} dirty tournaments")
         dirtyTournaments.forEach {
+            if (it.tournament.remoteId != null) {
+                Log.i(TAG, "syncDirtyTournaments: Tournament ${it.tournament.id} already has remoteId=${it.tournament.remoteId}; skipping POST /tournament")
+                tournamentDao.markTournamentAsClean(it.tournament.id)
+                return@forEach
+            }
             val dto = NewTournamentDto(
                 date = it.tournament.date.toString(),
                 mode = it.tournament.mode.displayName,
@@ -726,7 +752,11 @@ class TournamentRepositoryImpl(
             gameDao.deleteForTournament(tournamentId)
             gameDao.insertAll(gameEntities)
 
-            saveTournamentRankings(tournamentId, localPlayers, gameEntities)
+            val withdrawnLocalIds = localPlayers
+                .filter { it.remoteId != null && withdrawnRemoteIds.contains(it.remoteId) }
+                .map { it.id }
+                .toSet()
+            saveTournamentRankings(tournamentId, localPlayers, gameEntities, withdrawnLocalIds)
 
             tournamentStorage.saveTournamentState(tournamentId, false)
             tournamentId
@@ -821,7 +851,8 @@ class TournamentRepositoryImpl(
     private suspend fun saveTournamentRankings(
         tournamentId: Long,
         localPlayers: List<PlayerEntity>,
-        gameEntities: List<GameEntity>
+        gameEntities: List<GameEntity>,
+        withdrawnPlayerIds: Set<Long> = emptySet()
     ) {
         val playerPoints = mutableMapOf<Long, Double>()
         localPlayers.forEach { playerPoints[it.id] = 0.0 }
@@ -858,7 +889,8 @@ class TournamentRepositoryImpl(
                 tournamentId = tournamentId,
                 playerId = playerId,
                 points = points,
-                rank = rank
+                rank = rank,
+                hasLeft = withdrawnPlayerIds.contains(playerId)
             )
         }
         tournamentPlayerDao.upsertAll(updatedRefs)

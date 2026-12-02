@@ -1300,7 +1300,7 @@ private fun ServerUrlField(
         value = serverUrl,
         onValueChange = onValueChange,
         label = { Text("WordPress-Adresse") },
-        placeholder = { Text("https://sg-koenigslutter.de") },
+        placeholder = { Text("https://mein-schachverein.de") },
         supportingText = { Text("Website mit installiertem Monatsblitz-Plugin") },
         singleLine = true,
         keyboardOptions = KeyboardOptions(

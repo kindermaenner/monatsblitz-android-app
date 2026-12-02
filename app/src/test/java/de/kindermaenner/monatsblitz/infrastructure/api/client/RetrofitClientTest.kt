@@ -7,8 +7,13 @@ class RetrofitClientTest {
 
     @Test
     fun `createApi returns non-null MonatsblitzApi instance`() {
-        val api = RetrofitClient.createApi("test-api-key")
+        val api = RetrofitClient.createApi("test-api-key", "https://mein-schachverein.de")
         assertNotNull(api)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `createApi throws when baseUrl is blank`() {
+        RetrofitClient.createApi("test-api-key", "   ")
     }
 
     @Test

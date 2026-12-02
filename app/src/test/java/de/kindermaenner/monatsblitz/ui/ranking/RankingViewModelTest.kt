@@ -233,5 +233,65 @@ class RankingViewModelTest {
         assertEquals(false, state.isFinalizing)
         io.mockk.coVerify(exactly = 0) { finalizeTournamentUseCase(any()) }
     }
+
+    @Test
+    fun `openGamesCount ignores open games with leg exceeding tournament rounds`() = runTest {
+        val tournamentId = 200L
+        val rankingItems = listOf(
+            TournamentRankingItem(playerId = 1L, name = "Anna Berg", points = 1.0, rank = 1),
+            TournamentRankingItem(playerId = 2L, name = "Lukas Wolf", points = 0.0, rank = 2)
+        )
+        val p1 = Player(1L, "Berg", "Anna")
+        val p2 = Player(2L, "Wolf", "Lukas")
+        val tournament = Tournament(
+            id = tournamentId,
+            mode = GameMode.BLITZ_5_0,
+            date = LocalDate.of(2026, 12, 2),
+            rounds = 1,
+            players = listOf(p1, p2),
+            games = mapOf(
+                1L to Game(1L, 1L, 2L, leg = 1, result = GameResult.Win),
+                2L to Game(2L, 1L, 2L, leg = 2, result = GameResult.Open)
+            )
+        )
+
+        every { tournamentRepository.observeTournamentRanking(tournamentId) } returns flowOf(rankingItems)
+        every { tournamentRepository.observeTournament(tournamentId) } returns flowOf(tournament)
+
+        val viewModel = RankingViewModel(tournamentId, tournamentRepository)
+
+        val state = viewModel.uiState.value as RankingUiState.Ready
+        assertEquals(0, state.openGamesCount)
+    }
+
+    @Test
+    fun `ranking rows disambiguate colliding forenames, preserve nicknames, and keep (z) on withdrawn players`() = runTest {
+        val tournamentId = 201L
+        val p1 = Player(10L, "Berger", "Andreas", rufname = "Andy")
+        val p2 = Player(20L, "Weber", "Thomas")
+        val p3 = Player(30L, "Bauer", "Thomas")
+        val rankingItems = listOf(
+            TournamentRankingItem(playerId = 10L, name = "Andreas Berger", points = 2.0, rank = 1),
+            TournamentRankingItem(playerId = 20L, name = "Thomas Weber", points = 1.0, rank = 2),
+            TournamentRankingItem(playerId = 30L, name = "Thomas Bauer (z)", points = 0.0, rank = 3)
+        )
+        val tournament = Tournament(
+            id = tournamentId,
+            mode = GameMode.BLITZ_5_0,
+            date = LocalDate.of(2026, 12, 2),
+            rounds = 1,
+            players = listOf(p1, p2, p3),
+            withdrawnPlayerIds = setOf(30L)
+        )
+
+        every { tournamentRepository.observeTournamentRanking(tournamentId) } returns flowOf(rankingItems)
+        every { tournamentRepository.observeTournament(tournamentId) } returns flowOf(tournament)
+
+        val viewModel = RankingViewModel(tournamentId, tournamentRepository)
+
+        val rows = (viewModel.uiState.value as RankingUiState.Ready).rows
+        assertEquals(listOf(10L, 20L, 30L), rows.map { it.playerId })
+        assertEquals(listOf("Andy", "Thomas W.", "Thomas B. (z)"), rows.map { it.name })
+    }
 }
 

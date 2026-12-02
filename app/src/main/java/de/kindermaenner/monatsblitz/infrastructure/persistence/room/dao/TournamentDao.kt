@@ -60,7 +60,8 @@ interface TournamentDao {
 
     @Query("""
     UPDATE tournaments
-    SET rounds = :rounds, dirty = 1
+    SET rounds = :rounds,
+        dirty = CASE WHEN remoteId IS NULL THEN 1 ELSE dirty END
     WHERE id = :tournamentId
 """)
     suspend fun updateTournamentRounds(tournamentId: Long, rounds: Int)

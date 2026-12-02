@@ -613,6 +613,7 @@ class TournamentDumpRepositoryImplTest {
         coEvery { playerDao.insert(any()) } returns 333L
         coEvery { tournamentDao.getTournament(77L) } returns null
         coEvery { tournamentDao.insert(any()) } returns 77L
+        coEvery { tournamentPlayerDao.upsertAll(any()) } returns Unit
 
         val result = repo.restoreDump(jsonDump)
         assertTrue(result.isSuccess)

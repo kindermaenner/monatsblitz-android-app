@@ -443,36 +443,16 @@ object TournamentPdfGenerator {
 
         return orderedPlayerIds.mapIndexed { index, playerId ->
             val player = playerMap[playerId]
-            val results = mutableListOf<String>()
-            var legPoints = 0.0
-
-            for (colPlayerId in orderedPlayerIds) {
-                if (colPlayerId == playerId) {
-                    results.add("x")
-                } else {
-                    val game = tournament.findGame(playerId, colPlayerId, leg)
-                    val result = game?.result
-                    if (result != null) {
-                        legPoints += result.points
-                    }
-                    val res = when (result) {
-                        GameResult.Win -> "1"
-                        GameResult.Loss -> "0"
-                        GameResult.Remis -> "½"
-                        GameResult.ForfeitWin -> "+"
-                        GameResult.ForfeitLoss -> "-"
-                        GameResult.ForfeitDraw -> "="
-                        GameResult.Open, null -> ""
-                    }
-                    results.add(res)
-                }
-            }
-
-            val totalPoints = if (tournament.rounds <= 1) {
-                rankingByPlayerId[playerId]?.points ?: legPoints
-            } else {
-                legPoints
-            }
+            val (results, legPoints) = buildPlayerResultsAndPoints(
+                tournament = tournament,
+                playerId = playerId,
+                orderedPlayerIds = orderedPlayerIds,
+                leg = leg
+            )
+            val totalPoints = rankingByPlayerId[playerId]
+                ?.points
+                ?.takeIf { tournament.rounds <= 1 }
+                ?: legPoints
 
             CrosstableRowData(
                 rowIndex = index,
@@ -483,6 +463,35 @@ object TournamentPdfGenerator {
                 isWithdrawn = tournament.withdrawnPlayerIds.contains(playerId)
             )
         }
+    }
+
+    private fun buildPlayerResultsAndPoints(
+        tournament: Tournament,
+        playerId: Long,
+        orderedPlayerIds: List<Long>,
+        leg: Int
+    ): Pair<List<String>, Double> {
+        var legPoints = 0.0
+        val results = orderedPlayerIds.map { colPlayerId ->
+            if (colPlayerId == playerId) {
+                "x"
+            } else {
+                val result = tournament.findGame(playerId, colPlayerId, leg)?.result
+                legPoints += result?.points ?: 0.0
+                formatGameResultSymbol(result)
+            }
+        }
+        return results to legPoints
+    }
+
+    private fun formatGameResultSymbol(result: GameResult?): String = when (result) {
+        GameResult.Win -> "1"
+        GameResult.Loss -> "0"
+        GameResult.Remis -> "½"
+        GameResult.ForfeitWin -> "+"
+        GameResult.ForfeitLoss -> "-"
+        GameResult.ForfeitDraw -> "="
+        GameResult.Open, null -> ""
     }
 
     internal fun resolveOrderedPlayerIds(

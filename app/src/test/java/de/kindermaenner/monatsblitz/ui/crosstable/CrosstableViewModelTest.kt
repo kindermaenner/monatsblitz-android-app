@@ -657,4 +657,26 @@ class CrosstableViewModelTest {
         advanceUntilIdle()
         assertEquals("Datenbankfehler", caughtError)
     }
+
+    @Test
+    fun `uiState breaks ties consistently when players have identical full names`() = runTest {
+        val p1 = Player(10L, "Mustermann", "Max")
+        val p2 = Player(2L, "Mustermann", "Max")
+        val testTournament = Tournament(1, GameMode.BLITZ_3_2, LocalDate.now(), 1, listOf(p1, p2))
+        coEvery { repository.observeTournament(1) } returns flowOf(testTournament)
+
+        val viewModel = CrosstableViewModel(
+            repository = repository,
+            setGameResultUseCase = setGameResultUseCase,
+            createTournamentRankingsUseCase = createTournamentRankingsUseCase,
+            calculatePlayerPointsUseCase = calculatePlayerPointsUseCase,
+            tournamentId = 1L
+        )
+
+        val state = viewModel.uiState.first { it.tournament != null }
+        val playerIds = state.tournament!!.players.map { it.id }
+
+        // When display names, surnames and forenames are identical, tie is broken by ID (2L before 10L)
+        assertEquals(listOf(2L, 10L), playerIds)
+    }
 }

@@ -100,7 +100,8 @@ class RankingViewModel(
         return RankingRowData(
             name = displayName,
             points = item.points,
-            rank = item.rank
+            rank = item.rank,
+            playerId = item.playerId
         )
     }
 

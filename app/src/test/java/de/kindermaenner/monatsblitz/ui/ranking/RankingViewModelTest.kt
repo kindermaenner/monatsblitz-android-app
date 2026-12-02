@@ -58,10 +58,12 @@ class RankingViewModelTest {
         val rows = (state as RankingUiState.Ready).rows
         assertEquals(2, rows.size)
 
+        assertEquals(1L, rows[0].playerId)
         assertEquals("Alice Meier", rows[0].name)
         assertEquals(2.5, rows[0].points, 0.0)
         assertEquals(1, rows[0].rank)
 
+        assertEquals(2L, rows[1].playerId)
         assertEquals("Bob Mueller", rows[1].name)
         assertEquals(1.0, rows[1].points, 0.0)
         assertEquals(2, rows[1].rank)

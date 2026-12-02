@@ -501,4 +501,131 @@ class TournamentDumpRepositoryImplTest {
         // Orphan games (where players 999 and 888 are not in localPlayerMap) should be omitted
         coVerify(exactly = 0) { gameDao.upsertAll(any()) }
     }
+
+    @Test
+    fun `getDumpCount returns 0 when directory does not exist`() = runTest {
+        val nonExistentDir = java.io.File(tempFolder.root, "does_not_exist")
+        val repo = TournamentDumpRepositoryImpl(
+            baseDirProvider = { nonExistentDir },
+            database = database
+        )
+
+        val count = repo.getDumpCount()
+
+        assertEquals(0, count)
+    }
+
+    @Test
+    fun `getDumpCount returns accurate count of json dump files`() = runTest {
+        val dumpDir = tempFolder.newFolder("count_test")
+        java.io.File(dumpDir, "tournament_1_20261108_120000.json").writeText("{}")
+        java.io.File(dumpDir, "tournament_2_20261108_130000.json").writeText("{}")
+        java.io.File(dumpDir, "other.txt").writeText("ignored")
+
+        val repo = TournamentDumpRepositoryImpl(
+            baseDirProvider = { dumpDir },
+            database = database
+        )
+
+        val count = repo.getDumpCount()
+
+        assertEquals(2, count)
+    }
+
+    @Test
+    fun `getDumpFile returns null when file does not exist`() = runTest {
+        val repo = TournamentDumpRepositoryImpl(
+            baseDirProvider = { tempFolder.root },
+            database = database
+        )
+
+        val file = repo.getDumpFile("non_existent_file.json")
+
+        assertNull(file)
+    }
+
+    @Test
+    fun `createDump serializes withdrawn player with points and rank`() = runTest {
+        val repo = TournamentDumpRepositoryImpl(
+            baseDirProvider = { tempFolder.root },
+            database = database
+        )
+
+        val tournament = TournamentEntity(
+            id = 55L,
+            mode = GameMode.BLITZ_3_2,
+            date = LocalDate.now(),
+            rounds = 1,
+            remoteId = 100L
+        )
+        val player = PlayerEntity(id = 10L, remoteId = 201L, vorname = "Withdrawn", name = "Player", rufname = "")
+        val playerRef = TournamentPlayerCrossRef(
+            tournamentId = 55L,
+            playerId = 10L,
+            hasLeft = true,
+            points = 2.5,
+            rank = 3
+        )
+        val details = de.kindermaenner.monatsblitz.infrastructure.persistence.room.relation.TournamentWithDetails(
+            tournament = tournament,
+            players = listOf(player),
+            games = emptyList(),
+            playerRefs = listOf(playerRef)
+        )
+        coEvery { tournamentDao.getTournament(55L) } returns details
+        coEvery { playerDao.getPlayersByIds(listOf(10L)) } returns listOf(player)
+
+        val result = repo.createDump(55L)
+        assertTrue(result.isSuccess)
+
+        val dumpContent = java.io.File(result.getOrThrow()).readText()
+        assertTrue(dumpContent.contains("\"hasLeft\": true"))
+        assertTrue(dumpContent.contains("\"points\": 2.5"))
+        assertTrue(dumpContent.contains("\"rank\": 3"))
+    }
+
+    @Test
+    fun `restoreDump inserts new player when not found by name`() = runTest {
+        val repo = TournamentDumpRepositoryImpl(
+            baseDirProvider = { tempFolder.root },
+            database = database
+        )
+
+        val jsonDump = """
+            {
+              "dumpedAt": "2026-11-08T15:00:00Z",
+              "tournamentId": 77,
+              "mode": "BLITZ_3_2",
+              "date": "2026-11-08",
+              "rounds": 1,
+              "remoteId": 500,
+              "isLocalOnly": false,
+              "countsForRanking": true,
+              "label": "Neues Turnier",
+              "players": [
+                { "localId": 1, "remoteId": 999, "vorname": "Brand", "name": "NewPlayer", "rufname": "BP", "hasLeft": false, "points": 1.0, "rank": 1 }
+              ],
+              "games": []
+            }
+        """.trimIndent()
+
+        coEvery { playerDao.findPlayersByName("Brand", "NewPlayer") } returns emptyList()
+        coEvery { playerDao.insert(any()) } returns 333L
+        coEvery { tournamentDao.getTournament(77L) } returns null
+        coEvery { tournamentDao.insert(any()) } returns 77L
+
+        val result = repo.restoreDump(jsonDump)
+        assertTrue(result.isSuccess)
+
+        coVerify {
+            playerDao.insert(
+                match { it.vorname == "Brand" && it.name == "NewPlayer" && it.rufname == "BP" && it.remoteId == 999L }
+            )
+        }
+        coVerify {
+            tournamentDao.insert(
+                match { it.id == 77L && it.mode == GameMode.BLITZ_3_2 && it.dirty }
+            )
+        }
+    }
 }

@@ -49,6 +49,10 @@ Die App dient als mobiles Werkzeug für Turnierleiter, um monatliche Blitzschach
 *   **Manueller Abschluss:** Der Turnierleiter löst den Abschluss des Turniers explizit per Button-Klick aus.
 *   **Datenübertragung:** Die Gesamtergebnisse werden per REST-API an das WordPress-Plugin gesendet, um dort Berichte zu generieren und das Turnier zu archivieren.
 *   **Schreibschutz:** Nach der erfolgreichen Übertragung ist das Turnier in der App und auf dem Server abgeschlossen. Es sind keine weiteren Änderungen an Ergebnissen mehr möglich (Read-only).
+*   **PDF-Export:**
+    *   Turnierergebnisse können jederzeit aus der Ranglisten-Ansicht (sowie nach dem Abschluss eines Offline-Turniers) als PDF exportiert und geteilt/gedruckt werden.
+    *   Das PDF enthält den Turnierkopf, den Endstand (Rangliste) sowie die Kreuztabelle(n) mit einheitlichen vollen Spielernamen (`Vorname Nachname`) und `(z)`-Kennzeichnung für zurückgetretene Spieler.
+    *   Die Kreuztabelle ist nach der Rangliste sortiert (eindeutige Zuordnung über `playerId`). Bei Doppelrunden (`rounds == 2`) wird je Runde eine eigene Kreuztabelle mit Rundenpunkten erzeugt, bei Bedarf automatisch auf mehreren Seiten.
 
 ## 1.3 Startverhalten, Sitzungsmanagement & Turnierübernahme
 *   **Status-Prüfung:** Beim Starten der App wird der Zustand des letzten Turniers aus dem lokalen Speicher (DataStore) ermittelt und mit dem Status auf dem WordPress-Server abgeglichen.

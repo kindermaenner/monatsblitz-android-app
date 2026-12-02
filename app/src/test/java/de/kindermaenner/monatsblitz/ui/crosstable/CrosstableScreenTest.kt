@@ -500,4 +500,144 @@ class CrosstableScreenTest {
 
         composeTestRule.onNodeWithTag("confirm_change_rounds_dialog_button").assertDoesNotExist()
     }
+
+    @Test
+    fun crosstableScreen_cancelDialog_localOnly_showsLocalExplanation() {
+        val tournament = Tournament(
+            id = 42,
+            mode = GameMode.BLITZ_3_2,
+            date = LocalDate.now(),
+            rounds = 1,
+            players = listOf(Player(1, "Meier", "Alice")),
+            isLocalOnly = true
+        )
+        coEvery { repository.observeTournament(42) } returns flowOf(tournament)
+
+        val viewModel = CrosstableViewModel(
+            repository = repository,
+            setGameResultUseCase = setGameResultUseCase,
+            createTournamentRankingsUseCase = createTournamentRankingsUseCase,
+            calculatePlayerPointsUseCase = de.kindermaenner.monatsblitz.domain.usecase.CalculatePlayerPointsUseCase(),
+            tournamentId = 42L
+        )
+
+        composeTestRule.setContent {
+            CrosstableScreen(
+                viewModel = viewModel,
+                onNavigateToRanking = {}
+            ) {}
+        }
+
+        composeTestRule.onNodeWithContentDescription("Turnieransicht verlassen").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Das laufende Turnier bleibt lokal gespeichert und kann jederzeit fortgesetzt werden.").assertExists()
+    }
+
+    @Test
+    fun crosstableScreen_backClick_whenFinalized_navigatesImmediatelyWithoutDialog() {
+        val tournament = Tournament(
+            id = 42,
+            mode = GameMode.BLITZ_3_2,
+            date = LocalDate.now(),
+            rounds = 1,
+            players = listOf(Player(1, "Meier", "Alice"))
+        )
+        val syncService = mockk<TournamentSyncService>(relaxed = true)
+        every { syncService.syncStatus } returns kotlinx.coroutines.flow.MutableStateFlow(SyncStatus.FINALIZED)
+        coEvery { repository.observeTournament(42) } returns flowOf(tournament)
+
+        val viewModel = CrosstableViewModel(
+            repository = repository,
+            setGameResultUseCase = setGameResultUseCase,
+            createTournamentRankingsUseCase = createTournamentRankingsUseCase,
+            calculatePlayerPointsUseCase = de.kindermaenner.monatsblitz.domain.usecase.CalculatePlayerPointsUseCase(),
+            tournamentId = 42L,
+            tournamentSyncService = syncService
+        )
+
+        var backClicked = false
+        composeTestRule.setContent {
+            CrosstableScreen(
+                viewModel = viewModel,
+                onNavigateToRanking = {}
+            ) {
+                backClicked = true
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription("Turnieransicht verlassen").performClick()
+        composeTestRule.waitForIdle()
+
+        // Navigates directly without showing the dialog
+        org.junit.Assert.assertTrue(backClicked)
+        composeTestRule.onNodeWithText("Turnieransicht verlassen?").assertDoesNotExist()
+    }
+
+    @Test
+    fun crosstableScreen_syncStatus_finalized_showsLockIcon() {
+        val tournament = Tournament(
+            id = 42,
+            mode = GameMode.BLITZ_3_2,
+            date = LocalDate.now(),
+            rounds = 1,
+            players = listOf(Player(1, "Meier", "Alice"))
+        )
+        val syncService = mockk<TournamentSyncService>(relaxed = true)
+        every { syncService.syncStatus } returns kotlinx.coroutines.flow.MutableStateFlow(SyncStatus.FINALIZED)
+        coEvery { repository.observeTournament(42) } returns flowOf(tournament)
+
+        val viewModel = CrosstableViewModel(
+            repository = repository,
+            setGameResultUseCase = setGameResultUseCase,
+            createTournamentRankingsUseCase = createTournamentRankingsUseCase,
+            calculatePlayerPointsUseCase = de.kindermaenner.monatsblitz.domain.usecase.CalculatePlayerPointsUseCase(),
+            tournamentId = 42L,
+            tournamentSyncService = syncService
+        )
+
+        composeTestRule.setContent {
+            CrosstableScreen(
+                viewModel = viewModel,
+                onNavigateToRanking = {}
+            ) {}
+        }
+
+        composeTestRule.onNodeWithContentDescription("Turnier abgeschlossen").assertExists()
+    }
+
+    @Test
+    fun crosstableScreen_syncStatus_synced_clickingCloudShowsSnackbar() {
+        val tournament = Tournament(
+            id = 42,
+            mode = GameMode.BLITZ_3_2,
+            date = LocalDate.now(),
+            rounds = 1,
+            players = listOf(Player(1, "Meier", "Alice"))
+        )
+        val syncService = mockk<TournamentSyncService>(relaxed = true)
+        every { syncService.syncStatus } returns kotlinx.coroutines.flow.MutableStateFlow(SyncStatus.SYNCED)
+        coEvery { repository.observeTournament(42) } returns flowOf(tournament)
+
+        val viewModel = CrosstableViewModel(
+            repository = repository,
+            setGameResultUseCase = setGameResultUseCase,
+            createTournamentRankingsUseCase = createTournamentRankingsUseCase,
+            calculatePlayerPointsUseCase = de.kindermaenner.monatsblitz.domain.usecase.CalculatePlayerPointsUseCase(),
+            tournamentId = 42L,
+            tournamentSyncService = syncService
+        )
+
+        composeTestRule.setContent {
+            CrosstableScreen(
+                viewModel = viewModel,
+                onNavigateToRanking = {}
+            ) {}
+        }
+
+        composeTestRule.onNodeWithContentDescription("Alles synchronisiert").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Bereits synchronisiert").assertExists()
+    }
 }

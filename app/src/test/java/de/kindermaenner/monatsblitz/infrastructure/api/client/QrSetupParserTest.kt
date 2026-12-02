@@ -149,4 +149,30 @@ class QrSetupParserTest {
         assertNull(QrSetupParser.parse("Hello World"))
         assertNull(QrSetupParser.parse("WIFI:S:MyNetwork;T:WPA;P:MyPassword;;"))
     }
+
+    @Test
+    fun `parses uri setup payload with fixed mode and valueless parameter`() {
+        val uri = "monatsblitz://setup?url=https%3A%2F%2Fexample.com&key=secret&mode_type=fixed&fixed_mode=3%2B2&debug"
+        val config = QrSetupParser.parse(uri)
+
+        assertNotNull(config)
+        assertEquals("https://example.com", config?.serverUrl)
+        assertEquals("secret", config?.apiKey)
+        assertEquals(ModePreselectionType.FIXED, config?.modePreselectionType)
+        assertEquals("3+2", config?.fixedMode)
+        assertNull(config?.rotationModes)
+    }
+
+    @Test
+    fun `parses json setup payload with explicitly null optional fields`() {
+        val json = """{"url":"https://example.com","key":"secret","mode_type":null,"fixed_mode":null,"rotation_modes":null}"""
+        val config = QrSetupParser.parse(json)
+
+        assertNotNull(config)
+        assertEquals("https://example.com", config?.serverUrl)
+        assertEquals("secret", config?.apiKey)
+        assertNull(config?.modePreselectionType)
+        assertNull(config?.fixedMode)
+        assertNull(config?.rotationModes)
+    }
 }

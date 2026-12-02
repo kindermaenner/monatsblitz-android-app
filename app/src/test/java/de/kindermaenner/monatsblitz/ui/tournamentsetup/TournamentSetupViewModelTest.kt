@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -998,5 +999,162 @@ class TournamentSetupViewModelTest {
         assertEquals("loadingMessage must be null", null, viewModel.uiState.value.loadingMessage)
 
         navJob.cancel()
+    }
+
+    @Test
+    fun `determineNextRotationMode handles edge cases correctly`() {
+        // Empty rotation modes list
+        assertEquals("", determineNextRotationMode(emptyList(), listOf("3+2")))
+
+        // Empty recent modes list
+        assertEquals("3+2", determineNextRotationMode(listOf("3+2", "5+0"), emptyList()))
+
+        // Last used mode not in rotation list
+        assertEquals("3+2", determineNextRotationMode(listOf("3+2", "5+0"), listOf("10+0")))
+
+        // Next mode in rotation
+        assertEquals("5+0", determineNextRotationMode(listOf("3+2", "5+0"), listOf("3+2")))
+
+        // Wrap around to start
+        assertEquals("3+2", determineNextRotationMode(listOf("3+2", "5+0"), listOf("5+0")))
+    }
+
+    @Test
+    fun `autoAdoptOpenTournament true adopts open tournament directly on startup without dialog`() = runTest {
+        val openInfo = RemoteOpenTournamentInfo(
+            id = 42,
+            date = LocalDate.now().toString(),
+            mode = "Blitz 5+0",
+            roundCount = 1,
+            playerCount = 8,
+            dailyNumber = 1,
+            label = "Herbstblitz",
+            countsForRanking = true
+        )
+        val tournamentRepo = mockk<TournamentRepository>(relaxed = true)
+        val adoptDeferred = kotlinx.coroutines.CompletableDeferred<Long>()
+        coEvery { tournamentRepo.getRemoteOpenTournament() } returns openInfo
+        coEvery { tournamentRepo.adoptRemoteTournament(42) } coAnswers { adoptDeferred.await() }
+        coEvery { settingsRepository.autoAdoptOpenTournament } returns flowOf(true)
+        coEvery { playerRepository.observePlayers() } returns flowOf(emptyList())
+
+        var navigatedId: Long? = null
+        val viewModel = TournamentSetupViewModel(
+            playerRepository = playerRepository,
+            createTournamentUseCase = createTournamentUseCase,
+            addPlayerUseCase = addPlayerUseCase,
+            tournamentRepository = tournamentRepo,
+            settingsRepository = settingsRepository
+        )
+
+        val navJob = launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.navigationEffect.collect {
+                navigatedId = it
+            }
+        }
+        adoptDeferred.complete(100L)
+        advanceUntilIdle()
+
+        assertEquals(100L, navigatedId)
+        assertNull(viewModel.uiState.value.remoteOpenTournament)
+        assertFalse(viewModel.uiState.value.isCheckingForOpenTournament)
+
+        navJob.cancel()
+    }
+
+    @Test
+    fun `checkForRemoteOpenTournament resets loading state when getRemoteOpenTournament throws`() = runTest {
+        val tournamentRepo = mockk<TournamentRepository>(relaxed = true)
+        coEvery { tournamentRepo.getRemoteOpenTournament() } throws RuntimeException("Network timeout")
+        coEvery { playerRepository.observePlayers() } returns flowOf(emptyList())
+
+        val viewModel = TournamentSetupViewModel(
+            playerRepository = playerRepository,
+            createTournamentUseCase = createTournamentUseCase,
+            addPlayerUseCase = addPlayerUseCase,
+            tournamentRepository = tournamentRepo,
+            settingsRepository = settingsRepository
+        )
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isCheckingForOpenTournament)
+        assertFalse(viewModel.uiState.value.isLoading)
+        assertNull(viewModel.uiState.value.loadingMessage)
+    }
+
+    @Test
+    fun `onNewPlayerIsLocalChanged updates uiState`() = runTest {
+        coEvery { playerRepository.observePlayers() } returns flowOf(emptyList())
+        val viewModel = TournamentSetupViewModel(
+            playerRepository = playerRepository,
+            createTournamentUseCase = createTournamentUseCase,
+            addPlayerUseCase = addPlayerUseCase,
+            settingsRepository = settingsRepository
+        )
+        advanceUntilIdle()
+
+        viewModel.onNewPlayerIsLocalChanged(true)
+        assertTrue(viewModel.uiState.value.newPlayerIsLocal)
+
+        viewModel.onNewPlayerIsLocalChanged(false)
+        assertFalse(viewModel.uiState.value.newPlayerIsLocal)
+    }
+
+    @Test
+    fun `toggleSortField toggles between last and first name and persists`() = runTest {
+        val p1 = Player(1, "B", "A")
+        val p2 = Player(2, "A", "B")
+        coEvery { playerRepository.observePlayers() } returns flowOf(listOf(p1, p2))
+        val viewModel = TournamentSetupViewModel(
+            playerRepository = playerRepository,
+            createTournamentUseCase = createTournamentUseCase,
+            addPlayerUseCase = addPlayerUseCase,
+            settingsRepository = settingsRepository
+        )
+        advanceUntilIdle()
+
+        // Initial sort field from setUp() is LAST_NAME
+        assertEquals(PlayerSortField.LAST_NAME, viewModel.uiState.value.sortField)
+
+        viewModel.toggleSortField()
+        advanceUntilIdle()
+
+        assertEquals(PlayerSortField.FIRST_NAME, viewModel.uiState.value.sortField)
+        coVerify { settingsRepository.setPlayerSortField(PlayerSortField.FIRST_NAME) }
+
+        viewModel.toggleSortField()
+        advanceUntilIdle()
+
+        assertEquals(PlayerSortField.LAST_NAME, viewModel.uiState.value.sortField)
+        coVerify { settingsRepository.setPlayerSortField(PlayerSortField.LAST_NAME) }
+    }
+
+    @Test
+    fun `addNewPlayer with rufname passes rufname to addPlayerUseCase`() = runTest {
+        coEvery { playerRepository.observePlayers() } returns flowOf(emptyList())
+        val newPlayer = Player(99, "Mustermann", "Max", rufname = "Mäxchen")
+        coEvery { addPlayerUseCase.invoke(any(), any(), any(), any()) } returns newPlayer
+
+        val viewModel = TournamentSetupViewModel(
+            playerRepository = playerRepository,
+            createTournamentUseCase = createTournamentUseCase,
+            addPlayerUseCase = addPlayerUseCase,
+            settingsRepository = settingsRepository
+        )
+        advanceUntilIdle()
+
+        viewModel.onNewPlayerNameChanged("Max", "Mustermann", "Mäxchen")
+        viewModel.addNewPlayer()
+        advanceUntilIdle()
+
+        coVerify {
+            addPlayerUseCase.invoke(
+                vorname = "Max",
+                name = "Mustermann",
+                rufname = "Mäxchen",
+                isLocal = any()
+            )
+        }
+        assertTrue(viewModel.uiState.value.selectedPlayerIds.contains(99L))
     }
 }

@@ -1742,4 +1742,316 @@ class TournamentRepositoryImplTest {
 
         coVerify { tournamentDao.updateTournamentRounds(1L, 2) }
     }
+
+    @Test
+    fun `getUnsyncedGamesCount returns 0 when tournament does not exist`() = runTest {
+        coEvery { tournamentDao.getTournament(999L) } returns null
+
+        val count = repository.getUnsyncedGamesCount(999L)
+
+        assertEquals(0, count)
+    }
+
+    @Test
+    fun `getUnsyncedGamesCount returns 0 when tournament is local only`() = runTest {
+        val tournamentEntity = TournamentEntity(id = 1L, remoteId = null, mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 1, isLocalOnly = true)
+        coEvery { tournamentDao.getTournament(1L) } returns TournamentWithDetails(tournamentEntity, emptyList(), emptyList())
+
+        val count = repository.getUnsyncedGamesCount(1L)
+
+        assertEquals(0, count)
+        coVerify(exactly = 0) { gameDao.getUnsyncedGamesCount(any(), any()) }
+    }
+
+    @Test
+    fun `getUnsyncedGamesCount delegates to gameDao for remote tournament`() = runTest {
+        val tournamentEntity = TournamentEntity(id = 1L, mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 2, isLocalOnly = false, remoteId = 50L)
+        coEvery { tournamentDao.getTournament(1L) } returns TournamentWithDetails(tournamentEntity, emptyList(), emptyList())
+        coEvery { gameDao.getUnsyncedGamesCount(1L, 2) } returns 4
+
+        val count = repository.getUnsyncedGamesCount(1L)
+
+        assertEquals(4, count)
+        coVerify { gameDao.getUnsyncedGamesCount(1L, 2) }
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun `submitResultsAndFinalize throws when tournament does not exist`() = runTest {
+        val api = mockk<de.kindermaenner.monatsblitz.infrastructure.api.MonatsblitzApi>()
+        val playerDao = mockk<de.kindermaenner.monatsblitz.infrastructure.persistence.room.dao.PlayerDao>()
+        val repo = TournamentRepositoryImpl(tournamentDao, tournamentPlayerDao, gameDao, database, tournamentStorage, playerDao = playerDao, monatsblitzApi = api)
+        coEvery { tournamentDao.getTournament(999L) } returns null
+
+        repo.submitResultsAndFinalize(999L)
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun `submitResultsAndFinalize throws when tournament remoteId is null`() = runTest {
+        val api = mockk<de.kindermaenner.monatsblitz.infrastructure.api.MonatsblitzApi>()
+        val playerDao = mockk<de.kindermaenner.monatsblitz.infrastructure.persistence.room.dao.PlayerDao>()
+        val repo = TournamentRepositoryImpl(tournamentDao, tournamentPlayerDao, gameDao, database, tournamentStorage, playerDao = playerDao, monatsblitzApi = api)
+        val tournamentEntity = TournamentEntity(id = 1L, mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 1, remoteId = null)
+        coEvery { tournamentDao.getTournament(1L) } returns TournamentWithDetails(tournamentEntity, emptyList(), emptyList())
+
+        repo.submitResultsAndFinalize(1L)
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun `submitResultsAndFinalize throws when player entity is missing`() = runTest {
+        val api = mockk<de.kindermaenner.monatsblitz.infrastructure.api.MonatsblitzApi>()
+        val playerDao = mockk<de.kindermaenner.monatsblitz.infrastructure.persistence.room.dao.PlayerDao>()
+        val repo = TournamentRepositoryImpl(tournamentDao, tournamentPlayerDao, gameDao, database, tournamentStorage, playerDao = playerDao, monatsblitzApi = api)
+        val tournamentEntity = TournamentEntity(id = 1L, mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 1, remoteId = 50L)
+        coEvery { tournamentDao.getTournament(1L) } returns TournamentWithDetails(tournamentEntity, emptyList(), emptyList())
+        coEvery { tournamentPlayerDao.getRankingForTournament(1L) } returns listOf(
+            TournamentPlayerCrossRef(1L, 10L, 3.0, 1)
+        )
+        coEvery { playerDao.getPlayersByIds(listOf(10L)) } returns emptyList()
+
+        repo.submitResultsAndFinalize(1L)
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun `submitResultsAndFinalize throws when player has no remoteId`() = runTest {
+        val api = mockk<de.kindermaenner.monatsblitz.infrastructure.api.MonatsblitzApi>()
+        val playerDao = mockk<de.kindermaenner.monatsblitz.infrastructure.persistence.room.dao.PlayerDao>()
+        val repo = TournamentRepositoryImpl(tournamentDao, tournamentPlayerDao, gameDao, database, tournamentStorage, playerDao = playerDao, monatsblitzApi = api)
+        val tournamentEntity = TournamentEntity(id = 1L, mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 1, remoteId = 50L)
+        coEvery { tournamentDao.getTournament(1L) } returns TournamentWithDetails(tournamentEntity, emptyList(), emptyList())
+        coEvery { tournamentPlayerDao.getRankingForTournament(1L) } returns listOf(
+            TournamentPlayerCrossRef(1L, 10L, 3.0, 1)
+        )
+        coEvery { playerDao.getPlayersByIds(listOf(10L)) } returns listOf(
+            de.kindermaenner.monatsblitz.infrastructure.persistence.room.entity.PlayerEntity(id = 10L, name = "Meier", vorname = "Alice", remoteId = null)
+        )
+
+        repo.submitResultsAndFinalize(1L)
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun `submitResultsAndFinalize throws when api finalize returns failure`() = runTest {
+        val api = mockk<de.kindermaenner.monatsblitz.infrastructure.api.MonatsblitzApi>()
+        val playerDao = mockk<de.kindermaenner.monatsblitz.infrastructure.persistence.room.dao.PlayerDao>()
+        val repo = TournamentRepositoryImpl(tournamentDao, tournamentPlayerDao, gameDao, database, tournamentStorage, playerDao = playerDao, monatsblitzApi = api)
+        val tournamentEntity = TournamentEntity(id = 1L, mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 1, remoteId = 50L)
+        coEvery { tournamentDao.getTournament(1L) } returns TournamentWithDetails(tournamentEntity, emptyList(), emptyList())
+        coEvery { tournamentPlayerDao.getRankingForTournament(1L) } returns listOf(
+            TournamentPlayerCrossRef(1L, 10L, 3.0, 1)
+        )
+        coEvery { playerDao.getPlayersByIds(listOf(10L)) } returns listOf(
+            de.kindermaenner.monatsblitz.infrastructure.persistence.room.entity.PlayerEntity(id = 10L, name = "Meier", vorname = "Alice", remoteId = 101L)
+        )
+        coEvery { api.createResults(any()) } returns de.kindermaenner.monatsblitz.infrastructure.api.dto.BatchResponseDto(success = true, count = 1, items = emptyList())
+        coEvery { api.finalize(any()) } returns de.kindermaenner.monatsblitz.infrastructure.api.dto.FinalizeResponseDto(success = false, tournamentId = 50)
+
+        repo.submitResultsAndFinalize(1L)
+    }
+
+    @Test
+    fun `submitResultsAndFinalize sends withdrawn player ids when present in ranking`() = runTest {
+        val api = mockk<de.kindermaenner.monatsblitz.infrastructure.api.MonatsblitzApi>()
+        val playerDao = mockk<de.kindermaenner.monatsblitz.infrastructure.persistence.room.dao.PlayerDao>()
+        val repo = TournamentRepositoryImpl(tournamentDao, tournamentPlayerDao, gameDao, database, tournamentStorage, playerDao = playerDao, monatsblitzApi = api)
+        val tournamentEntity = TournamentEntity(id = 1L, mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 1, remoteId = 50L)
+        coEvery { tournamentDao.getTournament(1L) } returns TournamentWithDetails(tournamentEntity, emptyList(), emptyList())
+        coEvery { tournamentPlayerDao.getRankingForTournament(1L) } returns listOf(
+            TournamentPlayerCrossRef(1L, 10L, 3.0, 1, hasLeft = false),
+            TournamentPlayerCrossRef(1L, 20L, 0.5, 2, hasLeft = true)
+        )
+        coEvery { playerDao.getPlayersByIds(listOf(10L, 20L)) } returns listOf(
+            de.kindermaenner.monatsblitz.infrastructure.persistence.room.entity.PlayerEntity(id = 10L, name = "A", vorname = "A", remoteId = 101L),
+            de.kindermaenner.monatsblitz.infrastructure.persistence.room.entity.PlayerEntity(id = 20L, name = "B", vorname = "B", remoteId = 202L)
+        )
+        coEvery { api.createResults(any()) } returns de.kindermaenner.monatsblitz.infrastructure.api.dto.BatchResponseDto(success = true, count = 2, items = emptyList())
+        coEvery { api.finalize(any()) } returns de.kindermaenner.monatsblitz.infrastructure.api.dto.FinalizeResponseDto(success = true, tournamentId = 50)
+
+        repo.submitResultsAndFinalize(1L)
+
+        coVerify {
+            api.finalize(
+                match { it.tournamentId == 50 && it.withdrawnPlayerIds == listOf(202) }
+            )
+        }
+    }
+
+    @Test
+    fun `addPlayerToTournament promotes local player when tournament is online`() = runTest {
+        val playerDaoMock = mockk<de.kindermaenner.monatsblitz.infrastructure.persistence.room.dao.PlayerDao>(relaxed = true)
+        val repo = TournamentRepositoryImpl(
+            tournamentDao,
+            tournamentPlayerDao,
+            gameDao,
+            database,
+            tournamentStorage,
+            playerDao = playerDaoMock
+        )
+        val tournamentEntity = TournamentEntity(id = 1L, remoteId = null, mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 1, isLocalOnly = false)
+        coEvery { tournamentDao.getTournament(1L) } returns TournamentWithDetails(tournamentEntity, emptyList(), emptyList())
+        coEvery { playerDaoMock.getPlayerById(10L) } returns de.kindermaenner.monatsblitz.infrastructure.persistence.room.entity.PlayerEntity(
+            id = 10L, name = "P", vorname = "P", isLocal = true, remoteId = null
+        )
+
+        repo.addPlayerToTournament(1L, 10L)
+
+        coVerify { playerDaoMock.promoteLocalPlayer(10L) }
+        coVerify { tournamentPlayerDao.insertAll(any()) }
+    }
+
+    @Test
+    fun `addPlayerToTournament sets forfeit loss for withdrawn player when existing player has left with regular loss`() = runTest {
+        val playerDaoMock = mockk<de.kindermaenner.monatsblitz.infrastructure.persistence.room.dao.PlayerDao>(relaxed = true)
+        val repo = TournamentRepositoryImpl(
+            tournamentDao,
+            tournamentPlayerDao,
+            gameDao,
+            database,
+            tournamentStorage,
+            playerDao = playerDaoMock
+        )
+        val tournamentEntity = TournamentEntity(id = 1L, remoteId = null, mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 1, isLocalOnly = true)
+        val existingPlayer = de.kindermaenner.monatsblitz.infrastructure.persistence.room.entity.PlayerEntity(id = 20L, name = "Existing", vorname = "Withdrawn")
+        val withdrawnRef = TournamentPlayerCrossRef(tournamentId = 1L, playerId = 20L, hasLeft = true)
+        val pastGames = listOf(
+            GameEntity(id = 1L, tournamentId = 1L, player1Id = 5L, player2Id = 20L, leg = 1, result = GameResult.ForfeitWin) // 20 lost by forfeit
+        )
+        coEvery { tournamentDao.getTournament(1L) } returns TournamentWithDetails(
+            tournament = tournamentEntity,
+            players = listOf(existingPlayer),
+            games = pastGames,
+            playerRefs = listOf(withdrawnRef)
+        )
+        coEvery { playerDaoMock.getPlayerById(10L) } returns de.kindermaenner.monatsblitz.infrastructure.persistence.room.entity.PlayerEntity(
+            id = 10L, name = "New", vorname = "Player", isLocal = true
+        )
+
+        val insertedGamesSlot = slot<List<GameEntity>>()
+        coEvery { gameDao.insertAll(capture(insertedGamesSlot)) } returns listOf(100L)
+
+        repo.addPlayerToTournament(1L, 10L)
+
+        val insertedGame = insertedGamesSlot.captured.firstOrNull { it.player1Id == 10L && it.player2Id == 20L }
+        org.junit.Assert.assertNotNull(insertedGame)
+        // 10 is minId (player1), 20 is maxId (player2). Since 20 is withdrawn with regular loss, player 1 wins by forfeit
+        assertEquals(GameResult.ForfeitWin, insertedGame?.result)
+    }
+
+    @Test
+    fun `updateTournamentRounds to 2 sets forfeit win or draw when player 2 is withdrawn`() = runTest {
+        val tournamentEntity = TournamentEntity(id = 1L, remoteId = null, mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 1, isLocalOnly = true)
+        val p1 = de.kindermaenner.monatsblitz.infrastructure.persistence.room.entity.PlayerEntity(id = 5L, name = "One", vorname = "P")
+        val p2 = de.kindermaenner.monatsblitz.infrastructure.persistence.room.entity.PlayerEntity(id = 15L, name = "Two", vorname = "P")
+        val p2Ref = TournamentPlayerCrossRef(tournamentId = 1L, playerId = 15L, hasLeft = true)
+        val leg1Games = listOf(
+            GameEntity(id = 1L, tournamentId = 1L, player1Id = 5L, player2Id = 15L, leg = 1, result = GameResult.ForfeitWin)
+        )
+        coEvery { tournamentDao.getTournament(1L) } returns TournamentWithDetails(
+            tournament = tournamentEntity,
+            players = listOf(p1, p2),
+            games = leg1Games,
+            playerRefs = listOf(p2Ref)
+        )
+
+        val insertedGamesSlot = slot<List<GameEntity>>()
+        coEvery { gameDao.insertAll(capture(insertedGamesSlot)) } returns listOf(200L)
+
+        repository.updateTournamentRounds(1L, 2)
+
+        val leg2Game = insertedGamesSlot.captured.firstOrNull { it.leg == 2 && it.player1Id == 5L && it.player2Id == 15L }
+        org.junit.Assert.assertNotNull(leg2Game)
+        assertEquals(GameResult.ForfeitWin, leg2Game?.result)
+    }
+
+    @Test
+    fun `updateTournamentRounds to 2 sets forfeit draw when player 2 was withdrawn with youth draw rule`() = runTest {
+        val tournamentEntity = TournamentEntity(id = 1L, remoteId = null, mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 1, isLocalOnly = true)
+        val p1 = de.kindermaenner.monatsblitz.infrastructure.persistence.room.entity.PlayerEntity(id = 5L, name = "One", vorname = "P")
+        val p2 = de.kindermaenner.monatsblitz.infrastructure.persistence.room.entity.PlayerEntity(id = 15L, name = "Two", vorname = "P")
+        val p2Ref = TournamentPlayerCrossRef(tournamentId = 1L, playerId = 15L, hasLeft = true)
+        val leg1Games = listOf(
+            GameEntity(id = 1L, tournamentId = 1L, player1Id = 5L, player2Id = 15L, leg = 1, result = GameResult.ForfeitDraw)
+        )
+        coEvery { tournamentDao.getTournament(1L) } returns TournamentWithDetails(
+            tournament = tournamentEntity,
+            players = listOf(p1, p2),
+            games = leg1Games,
+            playerRefs = listOf(p2Ref)
+        )
+
+        val insertedGamesSlot = slot<List<GameEntity>>()
+        coEvery { gameDao.insertAll(capture(insertedGamesSlot)) } returns listOf(200L)
+
+        repository.updateTournamentRounds(1L, 2)
+
+        val leg2Game = insertedGamesSlot.captured.firstOrNull { it.leg == 2 && it.player1Id == 5L && it.player2Id == 15L }
+        org.junit.Assert.assertNotNull(leg2Game)
+        assertEquals(GameResult.ForfeitDraw, leg2Game?.result)
+    }
+
+    @Test
+    fun `withdrawPlayer catches and logs network exception from api`() = runTest {
+        val api = mockk<de.kindermaenner.monatsblitz.infrastructure.api.MonatsblitzApi>()
+        val playerDaoMock = mockk<de.kindermaenner.monatsblitz.infrastructure.persistence.room.dao.PlayerDao>()
+        val repo = TournamentRepositoryImpl(
+            tournamentDao,
+            tournamentPlayerDao,
+            gameDao,
+            database,
+            tournamentStorage,
+            playerDao = playerDaoMock,
+            monatsblitzApi = api
+        )
+        val tournamentEntity = TournamentEntity(id = 1L, mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 1, remoteId = 100L)
+        coEvery { tournamentDao.getTournament(1L) } returns TournamentWithDetails(tournamentEntity, emptyList(), emptyList())
+        coEvery { playerDaoMock.getPlayerById(10L) } returns de.kindermaenner.monatsblitz.infrastructure.persistence.room.entity.PlayerEntity(
+            id = 10L, name = "P", vorname = "P", remoteId = 200L
+        )
+        coEvery { gameDao.getGamesForTournament(1L) } returns emptyList()
+        coEvery { api.withdrawPlayer(any()) } throws RuntimeException("Connection timed out")
+
+        repo.withdrawPlayer(1L, 10L, de.kindermaenner.monatsblitz.domain.model.PlayerWithdrawRule.REGULAR_LOSS)
+
+        coVerify { tournamentPlayerDao.setPlayerWithdrawn(1L, 10L, true) }
+    }
+
+    @Test
+    fun `adoptRemoteTournament falls back to empty games list when getGames fails with network exception`() = runTest {
+        val api = mockk<de.kindermaenner.monatsblitz.infrastructure.api.MonatsblitzApi>()
+        val playerDaoMock = mockk<de.kindermaenner.monatsblitz.infrastructure.persistence.room.dao.PlayerDao>(relaxed = true)
+        val createNewGamesUseCase = mockk<de.kindermaenner.monatsblitz.domain.usecase.CreateNewGamesUseCase>()
+        val repo = TournamentRepositoryImpl(
+            tournamentDao,
+            tournamentPlayerDao,
+            gameDao,
+            database,
+            tournamentStorage,
+            playerDao = playerDaoMock,
+            monatsblitzApi = api,
+            createNewGamesUseCase = createNewGamesUseCase
+        )
+
+        val remoteTournamentDto = de.kindermaenner.monatsblitz.infrastructure.api.dto.TournamentDto(
+            id = 50,
+            date = "2026-11-08",
+            mode = "3+2",
+            roundCount = 1,
+            status = "open",
+            countsForRanking = true,
+            playerIds = listOf(101L)
+        )
+        coEvery { api.getPlayers() } returns emptyList()
+        coEvery { api.getTournaments() } returns listOf(remoteTournamentDto)
+        coEvery { api.getTournament(50) } returns remoteTournamentDto
+        coEvery { api.getGames(50) } throws RuntimeException("Network down")
+        coEvery { playerDaoMock.getPlayerByRemoteId(101L) } returns de.kindermaenner.monatsblitz.infrastructure.persistence.room.entity.PlayerEntity(
+            id = 1L, name = "Test", vorname = "Player", remoteId = 101L
+        )
+        coEvery { createNewGamesUseCase.invoke(any(), any()) } returns emptyList()
+        coEvery { tournamentDao.getTournamentByRemoteId(50) } returns null
+        coEvery { tournamentDao.insert(any()) } returns 1L
+
+        val resultId = repo.adoptRemoteTournament(50)
+
+        assertEquals(1L, resultId)
+        coVerify { gameDao.insertAll(emptyList()) }
+    }
 }

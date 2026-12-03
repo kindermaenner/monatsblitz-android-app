@@ -11,8 +11,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import de.kindermaenner.monatsblitz.domain.model.GameMode
 import de.kindermaenner.monatsblitz.domain.repository.SettingsRepository
-import de.kindermaenner.monatsblitz.domain.usecase.ConnectionTestResult
-import de.kindermaenner.monatsblitz.domain.usecase.TestBackendConnectionUseCase
+import de.kindermaenner.monatsblitz.domain.repository.BackendMaintenanceRepository
+import de.kindermaenner.monatsblitz.domain.repository.ConnectionTestResult
+import de.kindermaenner.monatsblitz.domain.repository.RecreatePostsResult
+import de.kindermaenner.monatsblitz.domain.repository.ReopenTournamentResult
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -33,7 +35,7 @@ class SettingsScreenTest {
     val composeTestRule = createComposeRule()
 
     private val settingsRepository = mockk<SettingsRepository>(relaxed = true)
-    private val testBackendConnectionUseCase = mockk<TestBackendConnectionUseCase>(relaxed = true)
+    private val backendMaintenanceRepository = mockk<BackendMaintenanceRepository>(relaxed = true)
     private val syncFlow = MutableStateFlow(true)
     private val serverUrlFlow = MutableStateFlow("https://sg-koenigslutter.de")
     private val apiKeyFlow = MutableStateFlow("test-key")
@@ -56,7 +58,7 @@ class SettingsScreenTest {
 
     @Test
     fun settingsScreen_displaysTitleAndSetting() {
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
         var backClicked = false
 
         composeTestRule.setContent {
@@ -78,7 +80,7 @@ class SettingsScreenTest {
     fun settingsScreen_clickRow_togglesSetting() {
         coEvery { settingsRepository.setShowDetailedSyncIndicators(false) } returns Unit
 
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
 
         composeTestRule.setContent {
             SettingsScreen(
@@ -100,7 +102,7 @@ class SettingsScreenTest {
         serverUrlFlow.value = ""
         apiKeyFlow.value = ""
 
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
 
         composeTestRule.setContent {
             SettingsScreen(
@@ -119,7 +121,7 @@ class SettingsScreenTest {
         serverUrlFlow.value = ""
         apiKeyFlow.value = ""
 
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
 
         composeTestRule.setContent {
             SettingsScreen(
@@ -140,10 +142,10 @@ class SettingsScreenTest {
 
     @Test
     fun settingsScreen_showsSuccessBannerOnSuccessfulConnectionTest() {
-        coEvery { testBackendConnectionUseCase(any(), any()) } returns
+        coEvery { backendMaintenanceRepository.testConnection(any(), any()) } returns
             ConnectionTestResult.Success(playerCount = 8)
 
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
         viewModel.onServerUrlChanged("https://sg-koenigslutter.de")
         viewModel.onApiKeyChanged("test-key")
 
@@ -166,10 +168,10 @@ class SettingsScreenTest {
 
     @Test
     fun settingsScreen_showsErrorBannerOnFailedConnectionTest() {
-        coEvery { testBackendConnectionUseCase(any(), any()) } returns
+        coEvery { backendMaintenanceRepository.testConnection(any(), any()) } returns
             ConnectionTestResult.Error("API-Schlüssel ungültig (401).")
 
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
         viewModel.onServerUrlChanged("https://sg-koenigslutter.de")
         viewModel.onApiKeyChanged("test-key")
 
@@ -192,7 +194,7 @@ class SettingsScreenTest {
 
     @Test
     fun settingsScreen_displaysQrScanButton() {
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
 
         composeTestRule.setContent {
             SettingsScreen(
@@ -207,7 +209,7 @@ class SettingsScreenTest {
 
     @Test
     fun settingsScreen_apiKeyVisibilityCanBeToggled() {
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
 
         composeTestRule.setContent {
             SettingsScreen(
@@ -233,7 +235,7 @@ class SettingsScreenTest {
         serverUrlFlow.value = ""
         apiKeyFlow.value = ""
 
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
         var continueClicked = false
 
         composeTestRule.setContent {
@@ -272,7 +274,7 @@ class SettingsScreenTest {
         serverUrlFlow.value = "https://sg-koenigslutter.de"
         apiKeyFlow.value = "valid-key"
 
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
 
         composeTestRule.setContent {
             SettingsScreen(
@@ -294,7 +296,7 @@ class SettingsScreenTest {
         serverUrlFlow.value = ""
         apiKeyFlow.value = ""
 
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
         var backClicked = false
 
         composeTestRule.setContent {
@@ -325,7 +327,7 @@ class SettingsScreenTest {
         serverUrlFlow.value = ""
         apiKeyFlow.value = ""
 
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
         var backClicked = false
 
         composeTestRule.setContent {
@@ -362,7 +364,7 @@ class SettingsScreenTest {
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
+            backendMaintenanceRepository = backendMaintenanceRepository,
             modeRepository = modeRepo
         )
 
@@ -394,7 +396,7 @@ class SettingsScreenTest {
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
+            backendMaintenanceRepository = backendMaintenanceRepository,
             modeRepository = modeRepo
         )
 
@@ -419,14 +421,11 @@ class SettingsScreenTest {
 
     @Test
     fun settingsScreen_adminSection_whenLocked_allowsEnteringKeyAndVerifying() {
-        val api = mockk<de.kindermaenner.monatsblitz.infrastructure.api.MonatsblitzApi>(relaxed = true)
-        coEvery { api.verifyMaintenanceAuth("test-admin-key") } returns
-            de.kindermaenner.monatsblitz.infrastructure.api.dto.VerifyAuthResponseDto(valid = true, role = "admin")
+        coEvery { backendMaintenanceRepository.verifyMaintenanceKey("test-admin-key") } returns true
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
-            monatsblitzApi = api
+            backendMaintenanceRepository = backendMaintenanceRepository
         )
 
         composeTestRule.setContent {
@@ -447,25 +446,21 @@ class SettingsScreenTest {
             .performClick()
         composeTestRule.waitForIdle()
 
-        coVerify { api.verifyMaintenanceAuth("test-admin-key") }
+        coVerify { backendMaintenanceRepository.verifyMaintenanceKey("test-admin-key") }
     }
 
     @Test
     fun settingsScreen_adminSection_whenActive_allowsReopeningTournamentAndRecreatingPostsAndLocking() {
         maintenanceKeyFlow.value = "active_admin_key"
-        val api = mockk<de.kindermaenner.monatsblitz.infrastructure.api.MonatsblitzApi>(relaxed = true)
-        val storage = mockk<de.kindermaenner.monatsblitz.infrastructure.TournamentStorage>(relaxed = true)
 
-        coEvery { api.reopenTournament("active_admin_key", any()) } returns
-            de.kindermaenner.monatsblitz.infrastructure.api.dto.ReopenTournamentResponseDto(success = true, message = "Turnier geöffnet")
-        coEvery { api.recreatePostsWithKey("active_admin_key") } returns
-            de.kindermaenner.monatsblitz.infrastructure.api.dto.RecreatePostsDto(success = true, processed = 2, succeeded = 2, failed = 0)
+        coEvery { backendMaintenanceRepository.reopenTournament("active_admin_key", 42L) } returns
+            ReopenTournamentResult(success = true, message = "Turnier geöffnet")
+        coEvery { backendMaintenanceRepository.recreatePosts("active_admin_key") } returns
+            RecreatePostsResult(processed = 2, succeeded = 2, failed = 0)
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
-            monatsblitzApi = api,
-            tournamentStorage = storage
+            backendMaintenanceRepository = backendMaintenanceRepository
         )
 
         composeTestRule.setContent {
@@ -487,7 +482,7 @@ class SettingsScreenTest {
             .performClick()
         composeTestRule.waitForIdle()
 
-        coVerify { api.reopenTournament("active_admin_key", match { it.tournamentId == 42L }) }
+        coVerify { backendMaintenanceRepository.reopenTournament("active_admin_key", 42L) }
 
         // Recreate posts
         composeTestRule.onNodeWithTag("recreate_posts_button")
@@ -495,7 +490,7 @@ class SettingsScreenTest {
             .performClick()
         composeTestRule.waitForIdle()
 
-        coVerify { api.recreatePostsWithKey("active_admin_key") }
+        coVerify { backendMaintenanceRepository.recreatePosts("active_admin_key") }
 
         // Lock button
         composeTestRule.onNodeWithTag("admin_lock_button")
@@ -510,7 +505,7 @@ class SettingsScreenTest {
     fun settingsScreen_adminSection_feedbackBanner_displaysMessageAndDismisses() {
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase
+            backendMaintenanceRepository = backendMaintenanceRepository
         )
 
         composeTestRule.setContent {
@@ -543,7 +538,7 @@ class SettingsScreenTest {
 
     @Test
     fun settingsScreen_helpAndFeedback_rendersButton() {
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
 
         composeTestRule.setContent {
             SettingsScreen(viewModel = viewModel, onBack = {})
@@ -569,7 +564,7 @@ class SettingsScreenTest {
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
+            backendMaintenanceRepository = backendMaintenanceRepository,
             tournamentDumpRepository = dumpRepo
         )
         viewModel.loadDumps()
@@ -600,7 +595,7 @@ class SettingsScreenTest {
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase
+            backendMaintenanceRepository = backendMaintenanceRepository
         )
 
         composeTestRule.setContent {
@@ -635,7 +630,7 @@ class SettingsScreenTest {
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
+            backendMaintenanceRepository = backendMaintenanceRepository,
             tournamentDumpRepository = dumpRepo
         )
         viewModel.loadDumps()
@@ -685,7 +680,7 @@ class SettingsScreenTest {
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
+            backendMaintenanceRepository = backendMaintenanceRepository,
             tournamentDumpRepository = dumpRepo
         )
         viewModel.loadDumps()
@@ -751,7 +746,7 @@ class SettingsScreenTest {
 
     @Test
     fun handleQrScanRawValue_appliesValidConfigAndReportsErrorsOnInvalidOrNull() {
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
         var appliedConfig: de.kindermaenner.monatsblitz.domain.model.QrSetupConfig? = null
 
         handleQrScanRawValue(
@@ -787,7 +782,7 @@ class SettingsScreenTest {
     @org.robolectric.annotation.Config(qualifiers = "w360dp-h740dp")
     fun adminHeader_lockButton_rendersHorizontallyWithoutVerticalCharacterWrapping() {
         every { settingsRepository.maintenanceApiKey } returns kotlinx.coroutines.flow.flowOf("active-admin-key")
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
 
         composeTestRule.setContent {
             SettingsScreen(viewModel = viewModel, onBack = {})

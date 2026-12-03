@@ -81,6 +81,9 @@ fun AppNavHost(
                     navController.navigate(AppRoute.TournamentSetup) {
                         popUpTo<AppRoute.TournamentSetup> { inclusive = true }
                     }
+                },
+                onExportPdf = { tournament, rankings ->
+                    appContainer.tournamentPdfExporter.exportAndShare(tournament, rankings)
                 }
             )
         }

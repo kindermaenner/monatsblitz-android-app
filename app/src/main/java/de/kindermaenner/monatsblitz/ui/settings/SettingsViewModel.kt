@@ -7,17 +7,14 @@ import de.kindermaenner.monatsblitz.domain.model.ModePreselectionType
 import de.kindermaenner.monatsblitz.domain.model.PlayerSortField
 import de.kindermaenner.monatsblitz.domain.model.PlayerSortOrder
 import de.kindermaenner.monatsblitz.domain.model.QrSetupConfig
+import de.kindermaenner.monatsblitz.domain.model.TournamentDumpFileInfo
+import de.kindermaenner.monatsblitz.domain.repository.BackendMaintenanceRepository
+import de.kindermaenner.monatsblitz.domain.repository.ConnectionTestResult
 import de.kindermaenner.monatsblitz.domain.repository.ModeRepository
 import de.kindermaenner.monatsblitz.domain.repository.SettingsRepository
-import de.kindermaenner.monatsblitz.domain.usecase.ConnectionTestResult
+import de.kindermaenner.monatsblitz.domain.repository.TournamentDumpRepository
 import de.kindermaenner.monatsblitz.domain.usecase.SyncModesUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SyncPlayersUseCase
-import de.kindermaenner.monatsblitz.domain.model.TournamentDumpFileInfo
-import de.kindermaenner.monatsblitz.domain.repository.TournamentDumpRepository
-import de.kindermaenner.monatsblitz.domain.usecase.TestBackendConnectionUseCase
-import de.kindermaenner.monatsblitz.infrastructure.TournamentStorage
-import de.kindermaenner.monatsblitz.infrastructure.api.MonatsblitzApi
-import de.kindermaenner.monatsblitz.infrastructure.api.dto.ReopenTournamentRequestDto
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -33,13 +30,11 @@ import java.io.File
 
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
-    private val testBackendConnectionUseCase: TestBackendConnectionUseCase = TestBackendConnectionUseCase(),
+    private val backendMaintenanceRepository: BackendMaintenanceRepository? = null,
     private val syncPlayersUseCase: SyncPlayersUseCase? = null,
     private val syncModesUseCase: SyncModesUseCase? = null,
     private val modeRepository: ModeRepository? = null,
-    private val tournamentDumpRepository: TournamentDumpRepository? = null,
-    private val monatsblitzApi: MonatsblitzApi? = null,
-    private val tournamentStorage: TournamentStorage? = null
+    private val tournamentDumpRepository: TournamentDumpRepository? = null
 ) : ViewModel() {
 
     private val _serverUrlInput = MutableStateFlow("")
@@ -225,10 +220,10 @@ class SettingsViewModel(
         _isTestingConnection.value = true
         _testResult.value = null
 
-        val result = testBackendConnectionUseCase(
+        val result = backendMaintenanceRepository?.testConnection(
             rawUrl = trimmedUrl,
             rawApiKey = trimmedKey
-        )
+        ) ?: ConnectionTestResult.Error("Backend-Verbindungstest nicht verfügbar.")
         _testResult.value = result
         _isTestingConnection.value = false
 
@@ -252,10 +247,10 @@ class SettingsViewModel(
         viewModelScope.launch {
             _isTestingConnection.value = true
             _testResult.value = null
-            val result = testBackendConnectionUseCase(
+            val result = backendMaintenanceRepository?.testConnection(
                 rawUrl = _serverUrlInput.value,
                 rawApiKey = _apiKeyInput.value
-            )
+            ) ?: ConnectionTestResult.Error("Backend-Verbindungstest nicht verfügbar.")
             _testResult.value = result
             _isTestingConnection.value = false
 
@@ -469,13 +464,13 @@ class SettingsViewModel(
                     _adminError.value = OFFLINE_MODE_UNAVAILABLE
                     return@launch
                 }
-                val api = monatsblitzApi
-                if (api == null) {
+                val backend = backendMaintenanceRepository
+                if (backend == null) {
                     _adminError.value = "API-Client nicht verfügbar"
                     return@launch
                 }
-                val response = api.verifyMaintenanceAuth(key)
-                if (response.valid) {
+                val isValid = backend.verifyMaintenanceKey(key)
+                if (isValid) {
                     settingsRepository.setMaintenanceApiKey(key)
                     _adminMessage.value = "Admin-Modus erfolgreich freigeschaltet"
                 } else {
@@ -509,14 +504,13 @@ class SettingsViewModel(
                     return@launch
                 }
                 val key = settingsRepository.maintenanceApiKey.first().trim()
-                val api = monatsblitzApi
-                if (api == null || key.isBlank()) {
+                val backend = backendMaintenanceRepository
+                if (backend == null || key.isBlank()) {
                     _adminError.value = "Nicht autorisiert"
                     return@launch
                 }
-                val response = api.reopenTournament(key, ReopenTournamentRequestDto(tournamentId))
+                val response = backend.reopenTournament(key, tournamentId)
                 if (response.success) {
-                    tournamentStorage?.saveTournamentState(tournamentId, false)
                     _adminMessage.value = response.message.ifBlank { "Turnier #$tournamentId wurde wieder geöffnet" }
                 } else {
                     _adminError.value = "Fehler: ${response.message}"
@@ -540,12 +534,12 @@ class SettingsViewModel(
                     return@launch
                 }
                 val key = settingsRepository.maintenanceApiKey.first().trim()
-                val api = monatsblitzApi
-                if (api == null || key.isBlank()) {
+                val backend = backendMaintenanceRepository
+                if (backend == null || key.isBlank()) {
                     _adminError.value = "Nicht autorisiert"
                     return@launch
                 }
-                val response = api.recreatePostsWithKey(key)
+                val response = backend.recreatePosts(key)
                 _adminMessage.value = "Aktualisiert: ${response.succeeded} von ${response.processed} Beiträgen (${response.failed} Fehler)"
             } catch (e: Exception) {
                 _adminError.value = "Fehler beim Aktualisieren: ${e.message ?: UNKNOWN_ERROR}"
@@ -569,7 +563,6 @@ class SettingsViewModel(
                 val result = repo.restoreDump(jsonContent)
                 result.fold(
                     onSuccess = { tId ->
-                        tournamentStorage?.saveTournamentState(tId, false)
                         loadDumps()
                         _adminMessage.value = "Turnier #$tId erfolgreich aus Backup wiederhergestellt! Es kann nun synchronisiert werden."
                     },

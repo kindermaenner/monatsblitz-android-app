@@ -18,7 +18,6 @@ import de.kindermaenner.monatsblitz.domain.usecase.DeletePlayerUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SyncModesUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SyncPlayersUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.UpdatePlayerUseCase
-import de.kindermaenner.monatsblitz.infrastructure.api.dto.toDetailedErrorMessage
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -472,7 +471,7 @@ class TournamentSetupViewModel(
                 }
             } catch (e: Exception) {
                 _uiState.update {
-                    it.copy(addPlayerError = e.toDetailedErrorMessage())
+                    it.copy(addPlayerError = e.message?.takeIf { msg -> msg.isNotBlank() } ?: e.javaClass.simpleName)
                 }
             }
         }
@@ -539,7 +538,7 @@ class TournamentSetupViewModel(
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
-                        addModeError = e.toDetailedErrorMessage(),
+                        addModeError = e.message?.takeIf { msg -> msg.isNotBlank() } ?: e.javaClass.simpleName,
                         showConfirmAddModeDialog = false
                     )
                 }
@@ -644,7 +643,7 @@ class TournamentSetupViewModel(
                     it.copy(
                         isLoading = false,
                         loadingMessage = null,
-                        adoptError = e.toDetailedErrorMessage()
+                        adoptError = e.message?.takeIf { msg -> msg.isNotBlank() } ?: e.javaClass.simpleName
                     )
                 }
             }

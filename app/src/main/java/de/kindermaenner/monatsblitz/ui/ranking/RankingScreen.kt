@@ -44,7 +44,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator
+import de.kindermaenner.monatsblitz.domain.model.Tournament
+import de.kindermaenner.monatsblitz.domain.model.TournamentRankingItem
 import de.kindermaenner.monatsblitz.ui.ranking.components.RankingTable
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -52,7 +53,8 @@ import de.kindermaenner.monatsblitz.ui.ranking.components.RankingTable
 fun RankingScreen(
     viewModel: RankingViewModel,
     onBack: () -> Unit,
-    onFinalized: () -> Unit = {}
+    onFinalized: () -> Unit = {},
+    onExportPdf: (Tournament, List<TournamentRankingItem>) -> Unit = { _, _ -> }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showFinalizeConfirmDialog by remember { mutableStateOf(false) }
@@ -61,7 +63,8 @@ fun RankingScreen(
         topBar = {
             RankingTopBar(
                 uiState = uiState,
-                onBack = onBack
+                onBack = onBack,
+                onExportPdf = onExportPdf
             )
         },
         bottomBar = {
@@ -151,10 +154,16 @@ fun RankingScreen(
                         isLocalOnly = isLocalOnly,
                         onExportPdf = if (tournament != null) {
                             {
-                                TournamentPdfGenerator.generateAndSharePdf(
-                                    context = context,
-                                    tournament = tournament,
-                                    rankingRows = state.rows
+                                onExportPdf(
+                                    tournament,
+                                    state.rows.map {
+                                        TournamentRankingItem(
+                                            playerId = it.playerId,
+                                            name = it.name,
+                                            points = it.points,
+                                            rank = it.rank
+                                        )
+                                    }
                                 )
                             }
                         } else null,
@@ -170,7 +179,8 @@ fun RankingScreen(
 @Composable
 private fun RankingTopBar(
     uiState: RankingUiState,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onExportPdf: (Tournament, List<TournamentRankingItem>) -> Unit
 ) {
     TopAppBar(
         title = {
@@ -191,15 +201,20 @@ private fun RankingTopBar(
         },
         actions = {
             if (uiState is RankingUiState.Ready) {
-                val context = LocalContext.current
                 IconButton(
                     onClick = {
                         val tournament = uiState.tournament
                         if (tournament != null) {
-                            TournamentPdfGenerator.generateAndSharePdf(
-                                context = context,
-                                tournament = tournament,
-                                rankingRows = uiState.rows
+                            onExportPdf(
+                                tournament,
+                                uiState.rows.map {
+                                    TournamentRankingItem(
+                                        playerId = it.playerId,
+                                        name = it.name,
+                                        points = it.points,
+                                        rank = it.rank
+                                    )
+                                }
                             )
                         }
                     },

@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
-import de.kindermaenner.monatsblitz.infrastructure.diagnostics.CrashReport
+import de.kindermaenner.monatsblitz.domain.diagnostics.CrashReportEntry
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -84,8 +84,8 @@ class ErrorReportSenderTest {
     @Test
     fun buildDiagnosticsContent_combinesCrashReportsAndLogs() {
         val reports = listOf(
-            CrashReport("crash_2.txt", 2000L, "NullPointerException"),
-            CrashReport("crash_1.txt", 1000L, "IllegalStateException")
+            CrashReportEntry("crash_2.txt", 2000L, "NullPointerException"),
+            CrashReportEntry("crash_1.txt", 1000L, "IllegalStateException")
         )
         val content = ErrorReportSender.buildDiagnosticsContent(
             crashReports = reports,

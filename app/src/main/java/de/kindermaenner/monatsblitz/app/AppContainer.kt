@@ -3,6 +3,9 @@ package de.kindermaenner.monatsblitz.app
 import android.content.Context
 import android.net.ConnectivityManager
 import androidx.datastore.preferences.preferencesDataStore
+import de.kindermaenner.monatsblitz.domain.diagnostics.DiagnosticsProvider
+import de.kindermaenner.monatsblitz.domain.export.TournamentPdfExporter
+import de.kindermaenner.monatsblitz.domain.repository.BackendMaintenanceRepository
 import de.kindermaenner.monatsblitz.domain.repository.ModeRepository
 import de.kindermaenner.monatsblitz.domain.repository.PlayerRepository
 import de.kindermaenner.monatsblitz.domain.repository.SettingsRepository
@@ -21,14 +24,16 @@ import de.kindermaenner.monatsblitz.domain.usecase.SyncGameResultsUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SyncModesUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SyncPlayersUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SyncTournamentUseCase
-import de.kindermaenner.monatsblitz.domain.usecase.TestBackendConnectionUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.UpdatePlayerUseCase
 import de.kindermaenner.monatsblitz.infrastructure.TournamentStorage
 import de.kindermaenner.monatsblitz.infrastructure.api.ModeRemoteDataSource
 import de.kindermaenner.monatsblitz.infrastructure.api.PlayerRemoteDataSource
 import de.kindermaenner.monatsblitz.infrastructure.api.client.RetrofitClient
+import de.kindermaenner.monatsblitz.infrastructure.diagnostics.AndroidDiagnosticsProvider
 import de.kindermaenner.monatsblitz.infrastructure.dump.TournamentDumpRepositoryImpl
+import de.kindermaenner.monatsblitz.infrastructure.export.AndroidTournamentPdfExporter
 import de.kindermaenner.monatsblitz.infrastructure.persistence.room.AppDatabase
+import de.kindermaenner.monatsblitz.infrastructure.repository.BackendMaintenanceRepositoryImpl
 import de.kindermaenner.monatsblitz.infrastructure.repository.ModeRepositoryImpl
 import de.kindermaenner.monatsblitz.infrastructure.repository.PlayerRepositoryImpl
 import de.kindermaenner.monatsblitz.infrastructure.repository.TournamentRepositoryImpl
@@ -40,6 +45,7 @@ import de.kindermaenner.monatsblitz.ui.ranking.RankingViewModelFactory
 import de.kindermaenner.monatsblitz.ui.root.RootViewModelFactory
 import de.kindermaenner.monatsblitz.ui.settings.SettingsViewModelFactory
 import de.kindermaenner.monatsblitz.ui.tournamentsetup.TournamentSetupViewModelFactory
+import de.kindermaenner.monatsblitz.ui.util.ErrorReportSender
 
 private val Context.tournamentDataStore by preferencesDataStore(name = "tournament_state")
 private val Context.settingsDataStore by preferencesDataStore(name = "app_settings")
@@ -124,7 +130,8 @@ class AppContainer(context: Context) {
 
     val tournamentDumpRepository = TournamentDumpRepositoryImpl(
         context = context,
-        database = database
+        database = database,
+        tournamentStorage = tournamentStorage
     )
 
     val createTournamentDumpUseCase = CreateTournamentDumpUseCase(
@@ -142,7 +149,20 @@ class AppContainer(context: Context) {
         settingsRepository = appSettingsStorage
     )
 
-    val testBackendConnectionUseCase = TestBackendConnectionUseCase()
+    val backendMaintenanceRepository: BackendMaintenanceRepository = BackendMaintenanceRepositoryImpl(
+        monatsblitzApi = api,
+        tournamentStorage = tournamentStorage
+    )
+
+    val tournamentPdfExporter: TournamentPdfExporter = AndroidTournamentPdfExporter(
+        context = context.applicationContext
+    )
+
+    val diagnosticsProvider: DiagnosticsProvider = AndroidDiagnosticsProvider(
+        context = context.applicationContext
+    ).also {
+        ErrorReportSender.diagnosticsProvider = it
+    }
 
     val tournamentSyncManager: TournamentSyncService = TournamentSyncManager(
         tournamentStorage = tournamentStorage,
@@ -208,12 +228,10 @@ class AppContainer(context: Context) {
     val settingsViewModelFactory =
         SettingsViewModelFactory(
             settingsRepository = appSettingsStorage,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
+            backendMaintenanceRepository = backendMaintenanceRepository,
             syncPlayersUseCase = syncPlayersUseCase,
             syncModesUseCase = syncModesUseCase,
             modeRepository = modeRepository,
-            tournamentDumpRepository = tournamentDumpRepository,
-            monatsblitzApi = api,
-            tournamentStorage = tournamentStorage
+            tournamentDumpRepository = tournamentDumpRepository
         )
 }

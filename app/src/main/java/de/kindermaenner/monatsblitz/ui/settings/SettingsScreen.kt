@@ -97,8 +97,8 @@ import de.kindermaenner.monatsblitz.domain.model.PlayerSortField
 import de.kindermaenner.monatsblitz.domain.model.PlayerSortOrder
 import de.kindermaenner.monatsblitz.domain.model.QrSetupConfig
 import de.kindermaenner.monatsblitz.domain.model.TournamentDumpFileInfo
-import de.kindermaenner.monatsblitz.domain.usecase.ConnectionTestResult
-import de.kindermaenner.monatsblitz.infrastructure.api.client.QrSetupParser
+import de.kindermaenner.monatsblitz.domain.repository.ConnectionTestResult
+import de.kindermaenner.monatsblitz.domain.util.QrSetupParser
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

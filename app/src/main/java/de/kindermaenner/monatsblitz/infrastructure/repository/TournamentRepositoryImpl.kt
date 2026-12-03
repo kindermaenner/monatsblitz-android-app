@@ -2,6 +2,7 @@ package de.kindermaenner.monatsblitz.infrastructure.repository
 
 import android.util.Log
 import androidx.room.withTransaction
+import de.kindermaenner.monatsblitz.domain.model.BackendApiException
 import de.kindermaenner.monatsblitz.domain.model.GameResult
 import de.kindermaenner.monatsblitz.domain.model.PlayerWithdrawRule
 import de.kindermaenner.monatsblitz.domain.model.NewTournament
@@ -24,6 +25,7 @@ import de.kindermaenner.monatsblitz.domain.model.GameMode
 import de.kindermaenner.monatsblitz.domain.repository.RemoteOpenTournamentInfo
 import de.kindermaenner.monatsblitz.domain.usecase.CreateNewGamesUseCase
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.GameDto
+import de.kindermaenner.monatsblitz.infrastructure.api.dto.toDetailedErrorMessage
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.toEntity
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.toGameResult
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.toResultString
@@ -503,6 +505,16 @@ class TournamentRepositoryImpl(
         }
     }
 
+    private inline fun <T> mapHttpErrors(block: () -> T): T = try {
+        block()
+    } catch (e: HttpException) {
+        throw BackendApiException(
+            httpCode = e.code(),
+            message = e.toDetailedErrorMessage(),
+            cause = e
+        )
+    }
+
     private suspend fun handleCreateTournamentConflict(
         api: MonatsblitzApi,
         localTournamentId: Long,
@@ -510,11 +522,19 @@ class TournamentRepositoryImpl(
         exception: HttpException
     ) {
         if (exception.code() != 409) {
-            throw exception
+            throw BackendApiException(
+                httpCode = exception.code(),
+                message = exception.toDetailedErrorMessage(),
+                cause = exception
+            )
         }
-        val existingOpenTournament = api.getTournaments().firstOrNull { remote ->
+        val existingOpenTournament = mapHttpErrors { api.getTournaments() }.firstOrNull { remote ->
             remote.date == tournamentDate && remote.status.equals("open", ignoreCase = true)
-        } ?: throw exception
+        } ?: throw BackendApiException(
+            httpCode = exception.code(),
+            message = exception.toDetailedErrorMessage(),
+            cause = exception
+        )
 
         tournamentDao.updateTournamentRemoteId(localTournamentId, existingOpenTournament.id)
     }
@@ -539,12 +559,14 @@ class TournamentRepositoryImpl(
                 )
             }
 
-            val response = api.createGames(
-                CreateGamesDto(
-                    tournamentId = tournamentRemoteId,
-                    games = data
+            val response = mapHttpErrors {
+                api.createGames(
+                    CreateGamesDto(
+                        tournamentId = tournamentRemoteId,
+                        games = data
+                    )
                 )
-            )
+            }
             if (response.success) {
                 games.forEachIndexed { index, game ->
                     val remoteGameId = response.items.getOrNull(index)?.gameId ?: 0
@@ -585,12 +607,14 @@ class TournamentRepositoryImpl(
             )
         }
 
-        val createResultsResponse = api.createResults(
-            CreateResultsDto(
-                tournamentId = remoteId.toInt(),
-                results = resultDtos
+        val createResultsResponse = mapHttpErrors {
+            api.createResults(
+                CreateResultsDto(
+                    tournamentId = remoteId.toInt(),
+                    results = resultDtos
+                )
             )
-        )
+        }
         if (!createResultsResponse.success) {
             val errorMsg = createResultsResponse.errors?.joinToString() ?: "Ergebnisse konnten nicht übertragen werden"
             throw IllegalStateException(errorMsg)
@@ -601,13 +625,15 @@ class TournamentRepositoryImpl(
             playerEntities[ref.playerId]?.remoteId?.toInt()
         }
 
-        val finalizeResponse = api.finalize(
-            FinalizeRequestDto(
-                tournamentId = remoteId.toInt(),
-                withdrawnPlayerIds = withdrawnRemoteIds.ifEmpty { null },
-                roundCount = tournamentWithDetails.tournament.rounds
+        val finalizeResponse = mapHttpErrors {
+            api.finalize(
+                FinalizeRequestDto(
+                    tournamentId = remoteId.toInt(),
+                    withdrawnPlayerIds = withdrawnRemoteIds.ifEmpty { null },
+                    roundCount = tournamentWithDetails.tournament.rounds
+                )
             )
-        )
+        }
         check(finalizeResponse.success) { "Finalisierung auf dem Server fehlgeschlagen" }
 
         tournamentStorage.finalizeTournament()
@@ -738,7 +764,7 @@ class TournamentRepositoryImpl(
         }
 
         // 2. Turnier- und Partiedaten laden
-        val remoteTournament = api.getTournament(remoteTournamentId)
+        val remoteTournament = mapHttpErrors { api.getTournament(remoteTournamentId) }
         val remoteGames = try {
             api.getGames(remoteTournamentId)
         } catch (e: Exception) {

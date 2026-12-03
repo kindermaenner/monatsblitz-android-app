@@ -11,15 +11,17 @@ import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import de.kindermaenner.monatsblitz.BuildConfig
 import de.kindermaenner.monatsblitz.R
-import de.kindermaenner.monatsblitz.infrastructure.diagnostics.AppLogCollector
-import de.kindermaenner.monatsblitz.infrastructure.diagnostics.CrashReport
-import de.kindermaenner.monatsblitz.infrastructure.diagnostics.CrashReportStore
+import de.kindermaenner.monatsblitz.domain.diagnostics.CrashReportEntry
+import de.kindermaenner.monatsblitz.domain.diagnostics.DiagnosticsProvider
 import java.io.File
 
 object ErrorReportSender {
 
     private const val ERROR_REPORTS_CACHE_DIR = "error_reports"
     private const val DIAGNOSTICS_FILE_NAME = "monatsblitz-diagnose.txt"
+
+    @Volatile
+    var diagnosticsProvider: DiagnosticsProvider? = null
 
     fun getDeveloperEmail(context: Context): String =
         context.getString(R.string.error_report_email)
@@ -68,7 +70,7 @@ object ErrorReportSender {
     }
 
     fun buildDiagnosticsContent(
-        crashReports: List<CrashReport>,
+        crashReports: List<CrashReportEntry>,
         recentLogs: String
     ): String {
         val trimmedLogs = recentLogs.trim()
@@ -150,13 +152,14 @@ object ErrorReportSender {
         serverUrl: String? = null,
         includeDiagnostics: Boolean = true
     ) {
-        val crashReports = if (includeDiagnostics) {
-            CrashReportStore.getCrashReports(context)
+        val provider = diagnosticsProvider
+        val crashReports = if (includeDiagnostics && provider != null) {
+            provider.getCrashReports()
         } else {
             emptyList()
         }
-        val recentLogs = if (includeDiagnostics) {
-            AppLogCollector.collectRecentLogs()
+        val recentLogs = if (includeDiagnostics && provider != null) {
+            provider.collectRecentLogs()
         } else {
             ""
         }

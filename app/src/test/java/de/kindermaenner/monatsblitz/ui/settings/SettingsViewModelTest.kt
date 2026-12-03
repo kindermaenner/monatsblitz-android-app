@@ -5,16 +5,13 @@ import de.kindermaenner.monatsblitz.domain.model.ModePreselectionType
 import de.kindermaenner.monatsblitz.domain.model.PlayerSortField
 import de.kindermaenner.monatsblitz.domain.model.PlayerSortOrder
 import de.kindermaenner.monatsblitz.domain.model.TournamentDumpFileInfo
+import de.kindermaenner.monatsblitz.domain.repository.BackendMaintenanceRepository
+import de.kindermaenner.monatsblitz.domain.repository.ConnectionTestResult
+import de.kindermaenner.monatsblitz.domain.repository.RecreatePostsResult
+import de.kindermaenner.monatsblitz.domain.repository.ReopenTournamentResult
 import de.kindermaenner.monatsblitz.domain.repository.SettingsRepository
 import de.kindermaenner.monatsblitz.domain.repository.TournamentDumpRepository
 import de.kindermaenner.monatsblitz.domain.usecase.SyncModesUseCase
-import de.kindermaenner.monatsblitz.domain.usecase.ConnectionTestResult
-import de.kindermaenner.monatsblitz.domain.usecase.TestBackendConnectionUseCase
-import de.kindermaenner.monatsblitz.infrastructure.TournamentStorage
-import de.kindermaenner.monatsblitz.infrastructure.api.MonatsblitzApi
-import de.kindermaenner.monatsblitz.infrastructure.api.dto.RecreatePostsDto
-import de.kindermaenner.monatsblitz.infrastructure.api.dto.ReopenTournamentResponseDto
-import de.kindermaenner.monatsblitz.infrastructure.api.dto.VerifyAuthResponseDto
 import de.kindermaenner.monatsblitz.util.MainDispatcherRule
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -42,11 +39,9 @@ class SettingsViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val settingsRepository = mockk<SettingsRepository>(relaxed = true)
-    private val testBackendConnectionUseCase = mockk<TestBackendConnectionUseCase>()
+    private val backendMaintenanceRepository = mockk<BackendMaintenanceRepository>(relaxed = true)
     private val syncPlayersUseCase = mockk<de.kindermaenner.monatsblitz.domain.usecase.SyncPlayersUseCase>(relaxed = true)
     private val tournamentDumpRepository = mockk<TournamentDumpRepository>(relaxed = true)
-    private val monatsblitzApi = mockk<MonatsblitzApi>(relaxed = true)
-    private val tournamentStorage = mockk<TournamentStorage>(relaxed = true)
 
     private val serverUrlFlow = MutableStateFlow("")
     private val apiKeyFlow = MutableStateFlow("")
@@ -61,7 +56,7 @@ class SettingsViewModelTest {
         every { settingsRepository.showDetailedSyncIndicators } returns syncFlow
         every { settingsRepository.standaloneOfflineMode } returns offlineFlow
         every { settingsRepository.maintenanceApiKey } returns maintenanceKeyFlow
-        coEvery { testBackendConnectionUseCase(any(), any()) } returns ConnectionTestResult.Success(playerCount = 5)
+        coEvery { backendMaintenanceRepository.testConnection(any(), any()) } returns ConnectionTestResult.Success(playerCount = 5)
     }
 
     @Test
@@ -69,7 +64,7 @@ class SettingsViewModelTest {
         serverUrlFlow.value = "https://my-club.de"
         apiKeyFlow.value = "my-secret-key"
 
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
         advanceUntilIdle()
 
         assertEquals("https://my-club.de", viewModel.serverUrlInput.value)
@@ -78,7 +73,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `onServerUrlChanged and onApiKeyChanged update input state and clear results`() = runTest {
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
         advanceUntilIdle()
 
         viewModel.onServerUrlChanged("https://new-url.de")
@@ -91,7 +86,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `saveSettings saves trimmed url and api key to repository`() = runTest {
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
         advanceUntilIdle()
 
         viewModel.onServerUrlChanged("  https://my-club.de/  ")
@@ -109,10 +104,10 @@ class SettingsViewModelTest {
 
     @Test
     fun `testConnection runs usecase and updates state`() = runTest {
-        coEvery { testBackendConnectionUseCase("https://my-club.de", "my-key") } returns
+        coEvery { backendMaintenanceRepository.testConnection("https://my-club.de", "my-key") } returns
             ConnectionTestResult.Success(playerCount = 14)
 
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
         advanceUntilIdle()
 
         viewModel.onServerUrlChanged("https://my-club.de")
@@ -128,10 +123,10 @@ class SettingsViewModelTest {
 
     @Test
     fun `applyQrConfig updates inputs and triggers connection test`() = runTest {
-        coEvery { testBackendConnectionUseCase("https://sc-example.de", "qr-key") } returns
+        coEvery { backendMaintenanceRepository.testConnection("https://sc-example.de", "qr-key") } returns
             ConnectionTestResult.Success(playerCount = 10)
 
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase, syncPlayersUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository, syncPlayersUseCase)
         advanceUntilIdle()
 
         viewModel.applyQrConfig(de.kindermaenner.monatsblitz.domain.model.QrSetupConfig("https://sc-example.de", "qr-key"))
@@ -147,10 +142,10 @@ class SettingsViewModelTest {
 
     @Test
     fun `applyQrConfig applies mode preselection settings when provided`() = runTest {
-        coEvery { testBackendConnectionUseCase("https://sc-example.de", "qr-key") } returns
+        coEvery { backendMaintenanceRepository.testConnection("https://sc-example.de", "qr-key") } returns
             ConnectionTestResult.Success(playerCount = 10)
 
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase, syncPlayersUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository, syncPlayersUseCase)
         advanceUntilIdle()
 
         viewModel.applyQrConfig(
@@ -171,7 +166,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `showDetailedSyncIndicators reflects repository state`() = runTest {
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
         backgroundScope.launch { viewModel.showDetailedSyncIndicators.collect() }
         advanceUntilIdle()
 
@@ -185,7 +180,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `setShowDetailedSyncIndicators delegates to repository`() = runTest {
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
         viewModel.setShowDetailedSyncIndicators(false)
         advanceUntilIdle()
 
@@ -194,7 +189,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `SettingsViewModelFactory creates SettingsViewModel and throws for unknown class`() {
-        val factory = SettingsViewModelFactory(settingsRepository, testBackendConnectionUseCase)
+        val factory = SettingsViewModelFactory(settingsRepository, backendMaintenanceRepository)
 
         val vm = factory.create(SettingsViewModel::class.java)
         assertNotNull(vm)
@@ -207,7 +202,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `setModePreselectionType delegates to repository`() = runTest {
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
         viewModel.setModePreselectionType(ModePreselectionType.ROTATION)
         advanceUntilIdle()
 
@@ -216,7 +211,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `setFixedMode delegates to repository`() = runTest {
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
         viewModel.setFixedMode("10+0")
         advanceUntilIdle()
 
@@ -226,7 +221,7 @@ class SettingsViewModelTest {
     @Test
     fun `toggleRotationMode toggles mode in rotationModes list`() = runTest {
         every { settingsRepository.rotationModes } returns MutableStateFlow(listOf("3+2", "5+0"))
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
 
         viewModel.toggleRotationMode("10+0")
         advanceUntilIdle()
@@ -242,7 +237,7 @@ class SettingsViewModelTest {
         val syncModes = mockk<SyncModesUseCase>(relaxed = true)
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
+            backendMaintenanceRepository = backendMaintenanceRepository,
             syncPlayersUseCase = syncPlayersUseCase,
             syncModesUseCase = syncModes
         )
@@ -256,7 +251,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `setStandaloneOfflineMode delegates to repository`() = runTest {
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
         viewModel.setStandaloneOfflineMode(true)
         advanceUntilIdle()
 
@@ -265,7 +260,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `saveSettings with blank url or blank key returns early and invokes nothing`() = runTest {
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
         advanceUntilIdle()
 
         var successCalled = false
@@ -275,7 +270,7 @@ class SettingsViewModelTest {
         viewModel.saveSettings(onSuccess = { successCalled = true })
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { testBackendConnectionUseCase(any(), any()) }
+        coVerify(exactly = 0) { backendMaintenanceRepository.testConnection(any(), any()) }
         coVerify(exactly = 0) { settingsRepository.setServerUrl(any()) }
         assertEquals(false, successCalled)
         assertEquals(false, viewModel.isSavedMessageVisible.value)
@@ -286,17 +281,17 @@ class SettingsViewModelTest {
         viewModel.saveSettings(onSuccess = { successCalled = true })
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { testBackendConnectionUseCase(any(), any()) }
+        coVerify(exactly = 0) { backendMaintenanceRepository.testConnection(any(), any()) }
         coVerify(exactly = 0) { settingsRepository.setApiKey(any()) }
         assertEquals(false, successCalled)
     }
 
     @Test
     fun `saveSettings when connection test fails does not save and reports error`() = runTest {
-        coEvery { testBackendConnectionUseCase("https://test.de", "wrong-key") } returns
+        coEvery { backendMaintenanceRepository.testConnection("https://test.de", "wrong-key") } returns
             ConnectionTestResult.Error("API-Schlüssel ungültig (401)")
 
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
         advanceUntilIdle()
 
         var successCalled = false
@@ -323,7 +318,7 @@ class SettingsViewModelTest {
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
+            backendMaintenanceRepository = backendMaintenanceRepository,
             syncPlayersUseCase = faultySyncPlayers,
             syncModesUseCase = faultySyncModes
         )
@@ -349,7 +344,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `onQrScanError updates testResult with error message`() = runTest {
-        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
         advanceUntilIdle()
 
         viewModel.onQrScanError("QR-Code enthält keine gültigen Zugangsdaten")
@@ -361,13 +356,11 @@ class SettingsViewModelTest {
 
     @Test
     fun `verifyAndActivateAdminKey activates key on success`() = runTest {
-        coEvery { monatsblitzApi.verifyMaintenanceAuth("secret_key") } returns
-            VerifyAuthResponseDto(valid = true, role = "admin")
+        coEvery { backendMaintenanceRepository.verifyMaintenanceKey("secret_key") } returns true
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
-            monatsblitzApi = monatsblitzApi
+            backendMaintenanceRepository = backendMaintenanceRepository
         )
         advanceUntilIdle()
 
@@ -382,13 +375,11 @@ class SettingsViewModelTest {
 
     @Test
     fun `verifyAndActivateAdminKey handles invalid key`() = runTest {
-        coEvery { monatsblitzApi.verifyMaintenanceAuth("bad_key") } returns
-            VerifyAuthResponseDto(valid = false, role = "none")
+        coEvery { backendMaintenanceRepository.verifyMaintenanceKey("bad_key") } returns false
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
-            monatsblitzApi = monatsblitzApi
+            backendMaintenanceRepository = backendMaintenanceRepository
         )
         advanceUntilIdle()
 
@@ -404,7 +395,7 @@ class SettingsViewModelTest {
     fun `lockAdminMode resets key and state`() = runTest {
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase
+            backendMaintenanceRepository = backendMaintenanceRepository
         )
         advanceUntilIdle()
 
@@ -417,36 +408,33 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `reopenTournament calls API and resets storage state`() = runTest {
+    fun `reopenTournament calls backend repository and sets message`() = runTest {
         maintenanceKeyFlow.value = "admin_key"
-        coEvery { monatsblitzApi.reopenTournament("admin_key", any()) } returns
-            ReopenTournamentResponseDto(success = true, message = "Tournament reopened")
+        coEvery { backendMaintenanceRepository.reopenTournament("admin_key", 42L) } returns
+            ReopenTournamentResult(success = true, message = "Tournament reopened")
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
-            monatsblitzApi = monatsblitzApi,
-            tournamentStorage = tournamentStorage
+            backendMaintenanceRepository = backendMaintenanceRepository
         )
         advanceUntilIdle()
 
         viewModel.reopenTournament(42L)
         advanceUntilIdle()
 
-        coVerify { tournamentStorage.saveTournamentState(42L, false) }
+        coVerify { backendMaintenanceRepository.reopenTournament("admin_key", 42L) }
         assertEquals("Tournament reopened", viewModel.adminMessage.value)
     }
 
     @Test
-    fun `recreatePosts calls API and updates status message`() = runTest {
+    fun `recreatePosts calls backend repository and updates status message`() = runTest {
         maintenanceKeyFlow.value = "admin_key"
-        coEvery { monatsblitzApi.recreatePostsWithKey("admin_key") } returns
-            RecreatePostsDto(success = true, processed = 5, succeeded = 5, failed = 0)
+        coEvery { backendMaintenanceRepository.recreatePosts("admin_key") } returns
+            RecreatePostsResult(processed = 5, succeeded = 5, failed = 0)
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
-            monatsblitzApi = monatsblitzApi
+            backendMaintenanceRepository = backendMaintenanceRepository
         )
         advanceUntilIdle()
 
@@ -457,7 +445,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `restoreDump calls repository and resets tournament storage`() = runTest {
+    fun `restoreDump calls repository and reloads dumps`() = runTest {
         coEvery { tournamentDumpRepository.restoreDump(any()) } returns Result.success(42L)
         coEvery { tournamentDumpRepository.getDumpFiles() } returns listOf(
             TournamentDumpFileInfo(
@@ -471,16 +459,15 @@ class SettingsViewModelTest {
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
-            tournamentDumpRepository = tournamentDumpRepository,
-            tournamentStorage = tournamentStorage
+            backendMaintenanceRepository = backendMaintenanceRepository,
+            tournamentDumpRepository = tournamentDumpRepository
         )
         advanceUntilIdle()
 
         viewModel.restoreDump("{\"tournamentId\": 42}")
         advanceUntilIdle()
 
-        coVerify { tournamentStorage.saveTournamentState(42L, false) }
+        coVerify { tournamentDumpRepository.restoreDump("{\"tournamentId\": 42}") }
         assertTrue(viewModel.adminMessage.value?.contains("Turnier #42 erfolgreich aus Backup wiederhergestellt") == true)
         assertEquals(1, viewModel.dumps.value.size)
     }
@@ -489,7 +476,7 @@ class SettingsViewModelTest {
     fun `verifyAndActivateAdminKey with blank key sets error`() = runTest {
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase
+            backendMaintenanceRepository = backendMaintenanceRepository
         )
         advanceUntilIdle()
 
@@ -501,11 +488,10 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `verifyAndActivateAdminKey when api is null sets error`() = runTest {
+    fun `verifyAndActivateAdminKey when backend repository is null sets error`() = runTest {
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
-            monatsblitzApi = null
+            backendMaintenanceRepository = null
         )
         advanceUntilIdle()
 
@@ -517,13 +503,12 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `verifyAndActivateAdminKey when api throws sets error`() = runTest {
-        coEvery { monatsblitzApi.verifyMaintenanceAuth("error_key") } throws RuntimeException("Timeout")
+    fun `verifyAndActivateAdminKey when backend throws sets error`() = runTest {
+        coEvery { backendMaintenanceRepository.verifyMaintenanceKey("error_key") } throws RuntimeException("Timeout")
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
-            monatsblitzApi = monatsblitzApi
+            backendMaintenanceRepository = backendMaintenanceRepository
         )
         advanceUntilIdle()
 
@@ -540,8 +525,7 @@ class SettingsViewModelTest {
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
-            monatsblitzApi = monatsblitzApi
+            backendMaintenanceRepository = backendMaintenanceRepository
         )
         advanceUntilIdle()
 
@@ -552,15 +536,14 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `reopenTournament when api returns failure sets error message`() = runTest {
+    fun `reopenTournament when backend returns failure sets error message`() = runTest {
         maintenanceKeyFlow.value = "admin_key"
-        coEvery { monatsblitzApi.reopenTournament("admin_key", any()) } returns
-            ReopenTournamentResponseDto(success = false, message = "Tournament already finalized")
+        coEvery { backendMaintenanceRepository.reopenTournament("admin_key", 42L) } returns
+            ReopenTournamentResult(success = false, message = "Tournament already finalized")
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
-            monatsblitzApi = monatsblitzApi
+            backendMaintenanceRepository = backendMaintenanceRepository
         )
         advanceUntilIdle()
 
@@ -571,14 +554,13 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `reopenTournament when api throws sets error message`() = runTest {
+    fun `reopenTournament when backend throws sets error message`() = runTest {
         maintenanceKeyFlow.value = "admin_key"
-        coEvery { monatsblitzApi.reopenTournament("admin_key", any()) } throws RuntimeException("Server error 500")
+        coEvery { backendMaintenanceRepository.reopenTournament("admin_key", 42L) } throws RuntimeException("Server error 500")
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
-            monatsblitzApi = monatsblitzApi
+            backendMaintenanceRepository = backendMaintenanceRepository
         )
         advanceUntilIdle()
 
@@ -594,8 +576,7 @@ class SettingsViewModelTest {
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
-            monatsblitzApi = monatsblitzApi
+            backendMaintenanceRepository = backendMaintenanceRepository
         )
         advanceUntilIdle()
 
@@ -606,14 +587,13 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `recreatePosts when api throws sets error message`() = runTest {
+    fun `recreatePosts when backend throws sets error message`() = runTest {
         maintenanceKeyFlow.value = "admin_key"
-        coEvery { monatsblitzApi.recreatePostsWithKey("admin_key") } throws RuntimeException("Fatal crash")
+        coEvery { backendMaintenanceRepository.recreatePosts("admin_key") } throws RuntimeException("Fatal crash")
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
-            monatsblitzApi = monatsblitzApi
+            backendMaintenanceRepository = backendMaintenanceRepository
         )
         advanceUntilIdle()
 
@@ -627,7 +607,7 @@ class SettingsViewModelTest {
     fun `restoreDump when repository is null sets error`() = runTest {
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
+            backendMaintenanceRepository = backendMaintenanceRepository,
             tournamentDumpRepository = null
         )
         advanceUntilIdle()
@@ -644,7 +624,7 @@ class SettingsViewModelTest {
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
+            backendMaintenanceRepository = backendMaintenanceRepository,
             tournamentDumpRepository = tournamentDumpRepository
         )
         advanceUntilIdle()
@@ -659,7 +639,7 @@ class SettingsViewModelTest {
     fun `clearAdminFeedback clears both message and error`() = runTest {
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase
+            backendMaintenanceRepository = backendMaintenanceRepository
         )
         advanceUntilIdle()
 
@@ -684,7 +664,7 @@ class SettingsViewModelTest {
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase,
+            backendMaintenanceRepository = backendMaintenanceRepository,
             tournamentDumpRepository = tournamentDumpRepository
         )
         advanceUntilIdle()
@@ -704,7 +684,7 @@ class SettingsViewModelTest {
 
         val viewModel = SettingsViewModel(
             settingsRepository = settingsRepository,
-            testBackendConnectionUseCase = testBackendConnectionUseCase
+            backendMaintenanceRepository = backendMaintenanceRepository
         )
         advanceUntilIdle()
 

@@ -1,6 +1,7 @@
 package de.kindermaenner.monatsblitz.infrastructure.sync
 
 import android.util.Log
+import de.kindermaenner.monatsblitz.domain.model.BackendApiException
 import de.kindermaenner.monatsblitz.domain.model.SyncStatus
 import de.kindermaenner.monatsblitz.domain.repository.SettingsRepository
 import de.kindermaenner.monatsblitz.domain.sync.TournamentSyncService
@@ -138,24 +139,23 @@ class TournamentSyncManager(
                 _lastSyncError.value = null
             }
             status
-        } catch (e: HttpException) {
-            val responseBody = try { e.response()?.errorBody()?.string() } catch (_: Exception) { null }
-            val pluginMessage = ApiErrorDto.extractMessage(responseBody)
-            val errorMsg = when (e.code()) {
-                401 -> "Authentifizierungsfehler (HTTP 401). Bitte API-Schlüssel in Einstellungen prüfen."
-                403 -> "Turnier ist auf dem Server bereits abgeschlossen (HTTP 403)."
-                404 -> "Server-Endpunkt nicht gefunden (HTTP 404). Bitte Server-Adresse in Einstellungen prüfen."
-                409 -> if (!pluginMessage.isNullOrBlank()) "Konflikt (HTTP 409): $pluginMessage" else "Turnier existiert bereits oder Konflikt auf dem Server (HTTP 409)."
-                426 -> pluginMessage
-                    ?: "Inkompatible API-Version zwischen App und WordPress-Plugin. Bitte prüfe Updates für App und Plugin."
-                else -> {
-                    val detail = pluginMessage ?: responseBody ?: e.message()
-                    "Server meldete HTTP ${e.code()}: $detail"
+        } catch (e: BackendApiException) {
+            val httpCause = e.cause as? HttpException
+            if (httpCause != null) {
+                handleHttpFailure(httpCause)
+            } else {
+                val errorMsg = when (e.httpCode) {
+                    401 -> "Authentifizierungsfehler (HTTP 401). Bitte API-Schlüssel in Einstellungen prüfen."
+                    403 -> "Turnier ist auf dem Server bereits abgeschlossen (HTTP 403)."
+                    404 -> "Server-Endpunkt nicht gefunden (HTTP 404). Bitte Server-Adresse in Einstellungen prüfen."
+                    else -> e.message
                 }
+                Log.e(TAG, "Sync failed: $errorMsg", e)
+                _lastSyncError.value = errorMsg
+                handleHttpCode(e.httpCode)
             }
-            Log.e(TAG, "Sync failed: $errorMsg (body=$responseBody)", e)
-            _lastSyncError.value = errorMsg
-            handleHttpException(e)
+        } catch (e: HttpException) {
+            handleHttpFailure(e)
         } catch (e: UnknownHostException) {
             val errorMsg = "Server nicht erreichbar. Bitte Internetverbindung und Server-Adresse prüfen."
             Log.e(TAG, "Sync failed: $errorMsg", e)
@@ -195,8 +195,28 @@ class TournamentSyncManager(
         }
     }
 
-    private suspend fun handleHttpException(e: HttpException): SyncStatus {
-        return if (e.code() == 403) {
+    private suspend fun handleHttpFailure(e: HttpException): SyncStatus {
+        val responseBody = try { e.response()?.errorBody()?.string() } catch (_: Exception) { null }
+        val pluginMessage = ApiErrorDto.extractMessage(responseBody)
+        val errorMsg = when (e.code()) {
+            401 -> "Authentifizierungsfehler (HTTP 401). Bitte API-Schlüssel in Einstellungen prüfen."
+            403 -> "Turnier ist auf dem Server bereits abgeschlossen (HTTP 403)."
+            404 -> "Server-Endpunkt nicht gefunden (HTTP 404). Bitte Server-Adresse in Einstellungen prüfen."
+            409 -> if (!pluginMessage.isNullOrBlank()) "Konflikt (HTTP 409): $pluginMessage" else "Turnier existiert bereits oder Konflikt auf dem Server (HTTP 409)."
+            426 -> pluginMessage
+                ?: "Inkompatible API-Version zwischen App und WordPress-Plugin. Bitte prüfe Updates für App und Plugin."
+            else -> {
+                val detail = pluginMessage ?: responseBody ?: e.message()
+                "Server meldete HTTP ${e.code()}: $detail"
+            }
+        }
+        Log.e(TAG, "Sync failed: $errorMsg (body=$responseBody)", e)
+        _lastSyncError.value = errorMsg
+        return handleHttpCode(e.code())
+    }
+
+    private suspend fun handleHttpCode(code: Int?): SyncStatus {
+        return if (code == 403) {
             tournamentStorage.finalizeTournament()
             SyncStatus.FINALIZED
         } else {

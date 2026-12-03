@@ -6,6 +6,7 @@ import de.kindermaenner.monatsblitz.domain.model.GameMode
 import de.kindermaenner.monatsblitz.domain.model.GameResult
 import de.kindermaenner.monatsblitz.domain.model.TournamentDumpFileInfo
 import de.kindermaenner.monatsblitz.domain.repository.TournamentDumpRepository
+import de.kindermaenner.monatsblitz.infrastructure.TournamentStorage
 import de.kindermaenner.monatsblitz.infrastructure.dump.dto.DumpGameDto
 import de.kindermaenner.monatsblitz.infrastructure.dump.dto.DumpPlayerDto
 import de.kindermaenner.monatsblitz.infrastructure.dump.dto.TournamentDumpDto
@@ -25,12 +26,18 @@ import java.time.format.DateTimeFormatter
 class TournamentDumpRepositoryImpl(
     private val baseDirProvider: () -> File,
     private val database: AppDatabase,
+    private val tournamentStorage: TournamentStorage? = null,
     private val json: Json = Json { prettyPrint = true; ignoreUnknownKeys = true }
 ) : TournamentDumpRepository {
 
-    constructor(context: Context, database: AppDatabase) : this(
+    constructor(
+        context: Context,
+        database: AppDatabase,
+        tournamentStorage: TournamentStorage? = null
+    ) : this(
         baseDirProvider = { File(context.filesDir, "tournament_dumps") },
-        database = database
+        database = database,
+        tournamentStorage = tournamentStorage
     )
 
     override suspend fun createDump(tournamentId: Long): Result<String> {
@@ -150,6 +157,7 @@ class TournamentDumpRepositoryImpl(
             restoreTournamentEntity(dump)
             restoreTournamentPlayers(tournamentId, dump.players, localPlayerMap)
             val gameCount = restoreGames(tournamentId, dump.games, localPlayerMap, dump.isLocalOnly)
+            tournamentStorage?.saveTournamentState(tournamentId, false)
 
             Log.i(TAG, "Turnier $tournamentId erfolgreich aus Dump wiederhergestellt ($gameCount Partien)")
             tournamentId

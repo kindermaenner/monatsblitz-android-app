@@ -1,4 +1,4 @@
-package de.kindermaenner.monatsblitz.infrastructure.api.client
+package de.kindermaenner.monatsblitz.domain.util
 
 import de.kindermaenner.monatsblitz.domain.model.ModePreselectionType
 import de.kindermaenner.monatsblitz.domain.model.QrSetupConfig

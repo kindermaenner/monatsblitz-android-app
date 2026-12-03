@@ -36,4 +36,5 @@ jobs:
       play-package-name: "de.kindermaenner.monatsblitz"
       play-track: "internal"
       play-status: "completed"
+      play-release-notes-locale: "en-US"
       release-tag: ${{ inputs.release-tag || '' }}

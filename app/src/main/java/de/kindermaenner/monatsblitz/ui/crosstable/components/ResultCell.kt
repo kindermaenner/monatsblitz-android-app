@@ -40,6 +40,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -180,8 +182,9 @@ private fun ResultPickerDialog(
     onDismiss: () -> Unit
 ) {
     val configuration = LocalConfiguration.current
+    val windowHeightDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp().value }
     val isCompactHeight =
-        configuration.orientation == Configuration.ORIENTATION_LANDSCAPE || configuration.screenHeightDp < 480
+        configuration.orientation == Configuration.ORIENTATION_LANDSCAPE || windowHeightDp < 480
     val hasExistingResult = params.value.isNotBlank() && params.value != " "
 
     AlertDialog(

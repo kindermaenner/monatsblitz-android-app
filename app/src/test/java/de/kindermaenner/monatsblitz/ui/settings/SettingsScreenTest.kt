@@ -782,4 +782,26 @@ class SettingsScreenTest {
         )
         org.junit.Assert.assertNotNull(nullErrorMsg)
     }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w360dp-h740dp")
+    fun adminHeader_lockButton_rendersHorizontallyWithoutVerticalCharacterWrapping() {
+        every { settingsRepository.maintenanceApiKey } returns kotlinx.coroutines.flow.flowOf("active-admin-key")
+        val viewModel = SettingsViewModel(settingsRepository, testBackendConnectionUseCase)
+
+        composeTestRule.setContent {
+            SettingsScreen(viewModel = viewModel, onBack = {})
+        }
+        composeTestRule.waitForIdle()
+
+        val lockButton = composeTestRule.onNodeWithTag("admin_lock_button")
+        lockButton.performScrollTo()
+        composeTestRule.waitForIdle()
+
+        val bounds = lockButton.fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Expected 'Sperren' button to render horizontally (width=${bounds.width} > height=${bounds.height})",
+            bounds.width > bounds.height
+        )
+    }
 }

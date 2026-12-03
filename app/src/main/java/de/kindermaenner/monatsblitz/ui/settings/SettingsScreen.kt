@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -864,6 +865,7 @@ private fun AdminHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -879,11 +881,17 @@ private fun AdminHeader(
             )
         }
         if (isAdminMode) {
+            Spacer(modifier = Modifier.width(8.dp))
             OutlinedButton(
                 onClick = onLockAdminMode,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 modifier = Modifier.testTag("admin_lock_button")
             ) {
-                Text("Sperren")
+                Text(
+                    text = "Sperren",
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
         }
     }

@@ -32,4 +32,8 @@ jobs:
       run-unit-tests: true
       run-sonar: true
       run-ftp-upload: true
+      run-play-upload: true
+      play-package-name: "de.kindermaenner.monatsblitz"
+      play-track: "internal"
+      play-status: "completed"
       release-tag: ${{ inputs.release-tag || '' }}

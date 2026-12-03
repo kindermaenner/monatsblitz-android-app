@@ -58,6 +58,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -1212,6 +1213,12 @@ internal fun RestoreConfirmDialog(
 @Composable
 private fun HelpAndFeedbackSection(serverUrl: String) {
     val context = LocalContext.current
+    var crashReportCount by remember {
+        mutableStateOf(
+            de.kindermaenner.monatsblitz.infrastructure.diagnostics.CrashReportStore.getCrashReportCount(context)
+        )
+    }
+
     SettingsSectionCard(verticalSpacing = 8.dp) {
         Text(
             text = "Hilfe & Feedback",
@@ -1223,18 +1230,45 @@ private fun HelpAndFeedbackSection(serverUrl: String) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (crashReportCount > 0) {
+            Text(
+                text = if (crashReportCount == 1) {
+                    "1 gespeicherter Absturzbericht wird automatisch angehängt."
+                } else {
+                    "$crashReportCount gespeicherte Absturzberichte werden automatisch angehängt."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+        }
         OutlinedButton(
             onClick = {
                 de.kindermaenner.monatsblitz.ui.util.ErrorReportSender.sendErrorReport(
                     context = context,
                     actionTitle = "Allgemeines Feedback / Fehlerbericht",
-                    errorMessage = "Aus den Einstellungen gesendet",
+                    errorMessage = null,
                     serverUrl = serverUrl
                 )
             },
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Fehlerbericht / Feedback senden")
+        }
+        if (crashReportCount > 0) {
+            TextButton(
+                onClick = {
+                    de.kindermaenner.monatsblitz.infrastructure.diagnostics.CrashReportStore.clearCrashReports(context)
+                    crashReportCount = 0
+                    android.widget.Toast.makeText(
+                        context,
+                        "Gespeicherte Absturzberichte gelöscht",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Gespeicherte Absturzberichte löschen")
+            }
         }
     }
 }

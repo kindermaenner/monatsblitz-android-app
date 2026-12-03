@@ -1,6 +1,7 @@
 package de.kindermaenner.monatsblitz.app
 
 import android.app.Application
+import de.kindermaenner.monatsblitz.infrastructure.diagnostics.CrashReportStore
 
 class MonatsblitzApplication : Application() {
     lateinit var appContainer: AppContainer
@@ -9,6 +10,7 @@ class MonatsblitzApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
+        CrashReportStore.installUncaughtExceptionHandler(this)
         appContainer = AppContainer(this)
     }
 }

@@ -12,7 +12,7 @@ class ApiKeyInterceptor(private val apiKey: String) : Interceptor {
             .header("X-MB-Key", apiKey)
             .header("X-MB-Api-Version", MonatsblitzApi.API_VERSION.toString())
             .build()
-        Log.i("ApiKeyInterceptor", "Added API key and version to request: ${requestWithApiKey.url}: ${requestWithApiKey.headers}")
+        Log.i("ApiKeyInterceptor", "Added API key and version to request: ${requestWithApiKey.url}")
         return chain.proceed(requestWithApiKey)
     }
 }

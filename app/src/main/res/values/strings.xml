@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Monatsblitz</string>
+    <string name="error_report_email" translatable="false">monatsblitz@kindermaenner.de</string>
 </resources>

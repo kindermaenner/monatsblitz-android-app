@@ -2,8 +2,13 @@ package de.kindermaenner.monatsblitz.ui.util
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
+import de.kindermaenner.monatsblitz.infrastructure.diagnostics.CrashReport
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,11 +19,19 @@ import org.robolectric.RobolectricTestRunner
 class ErrorReportSenderTest {
 
     @Test
+    fun getDeveloperEmail_readsFromStringResource() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals("monatsblitz@kindermaenner.de", ErrorReportSender.getDeveloperEmail(context))
+    }
+
+    @Test
     fun buildReportBody_containsAllExpectedSections() {
         val body = ErrorReportSender.buildReportBody(
             actionTitle = "Turnier finalisieren",
             errorMessage = "Serverfehler 500",
-            serverUrl = "https://example.com"
+            serverUrl = "https://example.com",
+            crashReportCount = 2,
+            hasDiagnosticsAttachment = true
         )
 
         assertTrue(body.contains("Aktion: Turnier finalisieren"))
@@ -26,7 +39,27 @@ class ErrorReportSenderTest {
         assertTrue(body.contains("Server-Adresse: https://example.com"))
         assertTrue(body.contains("=== Monatsblitz Fehlerbericht ==="))
         assertTrue(body.contains("=== System-Informationen ==="))
+        assertTrue(body.contains("=== Diagnosedaten ==="))
+        assertTrue(body.contains("Gespeicherte Absturzberichte: 2"))
+        assertTrue(body.contains("monatsblitz-diagnose.txt"))
         assertTrue(body.contains("=== Eigene Anmerkungen ==="))
+    }
+
+    @Test
+    fun buildReportBody_omitsErrorMessageWhenNullOrBlank() {
+        val bodyNull = ErrorReportSender.buildReportBody(
+            actionTitle = "Allgemeines Feedback / Fehlerbericht",
+            errorMessage = null,
+            serverUrl = "https://example.com"
+        )
+        assertFalse(bodyNull.contains("Fehler:"))
+
+        val bodyBlank = ErrorReportSender.buildReportBody(
+            actionTitle = "Allgemeines Feedback / Fehlerbericht",
+            errorMessage = "   ",
+            serverUrl = "https://example.com"
+        )
+        assertFalse(bodyBlank.contains("Fehler:"))
     }
 
     @Test
@@ -37,7 +70,7 @@ class ErrorReportSenderTest {
             serverUrl = null
         )
 
-        assertTrue(!bodyWithoutUrl.contains("Server-Adresse:"))
+        assertFalse(bodyWithoutUrl.contains("Server-Adresse:"))
 
         val bodyWithBlankUrl = ErrorReportSender.buildReportBody(
             actionTitle = "Spieler laden",
@@ -45,7 +78,71 @@ class ErrorReportSenderTest {
             serverUrl = "   "
         )
 
-        assertTrue(!bodyWithBlankUrl.contains("Server-Adresse:"))
+        assertFalse(bodyWithBlankUrl.contains("Server-Adresse:"))
+    }
+
+    @Test
+    fun buildDiagnosticsContent_combinesCrashReportsAndLogs() {
+        val reports = listOf(
+            CrashReport("crash_2.txt", 2000L, "NullPointerException"),
+            CrashReport("crash_1.txt", 1000L, "IllegalStateException")
+        )
+        val content = ErrorReportSender.buildDiagnosticsContent(
+            crashReports = reports,
+            recentLogs = "12-03 22:00:00.000 I/Sync: started"
+        )
+
+        assertTrue(content.contains("Gespeicherte Absturzberichte (2)"))
+        assertTrue(content.contains("crash_2.txt"))
+        assertTrue(content.contains("NullPointerException"))
+        assertTrue(content.contains("crash_1.txt"))
+        assertTrue(content.contains("IllegalStateException"))
+        assertTrue(content.contains("App-Log-Auszug (bereinigt)"))
+        assertTrue(content.contains("I/Sync: started"))
+    }
+
+    @Test
+    fun buildEmailIntent_withoutAttachment_setsRecipientAndMailtoScheme() {
+        val intent = ErrorReportSender.buildEmailIntent(
+            recipientEmail = "monatsblitz@kindermaenner.de",
+            subject = "Betreff",
+            body = "Nachricht",
+            attachmentUri = null
+        )
+
+        assertEquals(Intent.ACTION_SENDTO, intent.action)
+        assertEquals("mailto:".toUri(), intent.data)
+        assertArrayEquals(
+            arrayOf("monatsblitz@kindermaenner.de"),
+            intent.getStringArrayExtra(Intent.EXTRA_EMAIL)
+        )
+        assertEquals("Betreff", intent.getStringExtra(Intent.EXTRA_SUBJECT))
+        assertEquals("Nachricht", intent.getStringExtra(Intent.EXTRA_TEXT))
+    }
+
+    @Test
+    fun buildEmailIntent_withAttachment_usesSendWithMailtoSelectorAndReadGrant() {
+        val uri = "content://de.kindermaenner.monatsblitz.fileprovider/error_reports/monatsblitz-diagnose.txt".toUri()
+        val intent = ErrorReportSender.buildEmailIntent(
+            recipientEmail = "monatsblitz@kindermaenner.de",
+            subject = "Betreff",
+            body = "Nachricht",
+            attachmentUri = uri
+        )
+
+        assertEquals(Intent.ACTION_SEND, intent.action)
+        assertNotNull(intent.selector)
+        assertEquals(Intent.ACTION_SENDTO, intent.selector?.action)
+        assertEquals("mailto:".toUri(), intent.selector?.data)
+        assertArrayEquals(
+            arrayOf("monatsblitz@kindermaenner.de"),
+            intent.getStringArrayExtra(Intent.EXTRA_EMAIL)
+        )
+        assertEquals("Betreff", intent.getStringExtra(Intent.EXTRA_SUBJECT))
+        assertEquals("Nachricht", intent.getStringExtra(Intent.EXTRA_TEXT))
+        assertEquals(uri, intent.getParcelableExtra(Intent.EXTRA_STREAM))
+        assertTrue((intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
+        assertNotNull(intent.clipData)
     }
 
     @Test
@@ -68,7 +165,8 @@ class ErrorReportSenderTest {
             context = context,
             actionTitle = "Turnier starten",
             errorMessage = "Netzwerkfehler",
-            serverUrl = "https://example.com"
+            serverUrl = "https://example.com",
+            includeDiagnostics = false
         )
 
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

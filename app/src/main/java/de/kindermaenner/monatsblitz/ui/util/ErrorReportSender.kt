@@ -4,24 +4,39 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
+import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import de.kindermaenner.monatsblitz.BuildConfig
+import de.kindermaenner.monatsblitz.R
+import de.kindermaenner.monatsblitz.infrastructure.diagnostics.AppLogCollector
+import de.kindermaenner.monatsblitz.infrastructure.diagnostics.CrashReport
+import de.kindermaenner.monatsblitz.infrastructure.diagnostics.CrashReportStore
+import java.io.File
 
 object ErrorReportSender {
 
-    const val DEVELOPER_EMAIL = "monatsblitz@kindermaenner.de"
+    private const val ERROR_REPORTS_CACHE_DIR = "error_reports"
+    private const val DIAGNOSTICS_FILE_NAME = "monatsblitz-diagnose.txt"
+
+    fun getDeveloperEmail(context: Context): String =
+        context.getString(R.string.error_report_email)
 
     fun buildReportBody(
         actionTitle: String,
-        errorMessage: String,
-        serverUrl: String? = null
+        errorMessage: String? = null,
+        serverUrl: String? = null,
+        crashReportCount: Int = 0,
+        hasDiagnosticsAttachment: Boolean = false
     ): String {
         return buildString {
             appendLine("=== Monatsblitz Fehlerbericht ===")
             appendLine("Aktion: $actionTitle")
-            appendLine("Fehler: $errorMessage")
+            if (!errorMessage.isNullOrBlank()) {
+                appendLine("Fehler: $errorMessage")
+            }
             if (!serverUrl.isNullOrBlank()) {
                 appendLine("Server-Adresse: $serverUrl")
             }
@@ -30,6 +45,21 @@ object ErrorReportSender {
             appendLine("App-Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             appendLine("Android-Version: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
             appendLine("Gerät: ${Build.MANUFACTURER} ${Build.MODEL}")
+            if (crashReportCount > 0 || hasDiagnosticsAttachment) {
+                appendLine()
+                appendLine("=== Diagnosedaten ===")
+                if (crashReportCount > 0) {
+                    appendLine("Gespeicherte Absturzberichte: $crashReportCount")
+                }
+                if (hasDiagnosticsAttachment) {
+                    val details = if (crashReportCount > 0) {
+                        "Absturzberichte & App-Log"
+                    } else {
+                        "App-Log"
+                    }
+                    appendLine("Anhang: $DIAGNOSTICS_FILE_NAME ($details)")
+                }
+            }
             appendLine()
             appendLine("=== Eigene Anmerkungen ===")
             appendLine("(Was hast du getan, als der Fehler aufgetreten ist?)")
@@ -37,26 +67,137 @@ object ErrorReportSender {
         }
     }
 
+    fun buildDiagnosticsContent(
+        crashReports: List<CrashReport>,
+        recentLogs: String
+    ): String {
+        val trimmedLogs = recentLogs.trim()
+        if (crashReports.isEmpty() && trimmedLogs.isEmpty()) return ""
+
+        return buildString {
+            if (crashReports.isNotEmpty()) {
+                appendLine("=== Gespeicherte Absturzberichte (${crashReports.size}) ===")
+                appendLine()
+                crashReports.forEachIndexed { index, report ->
+                    appendLine("--- Absturz ${index + 1}/${crashReports.size} (${report.fileName}) ---")
+                    appendLine(report.content.trimEnd())
+                    appendLine()
+                }
+            }
+            if (trimmedLogs.isNotEmpty()) {
+                appendLine("=== App-Log-Auszug (bereinigt) ===")
+                appendLine(trimmedLogs)
+                appendLine()
+            }
+        }
+    }
+
+    internal fun createDiagnosticsAttachmentUri(
+        context: Context,
+        diagnosticsContent: String
+    ): Uri? {
+        if (diagnosticsContent.isBlank()) return null
+        return runCatching {
+            val cacheDir = File(context.cacheDir, ERROR_REPORTS_CACHE_DIR)
+            if (!cacheDir.exists()) {
+                cacheDir.mkdirs()
+            } else {
+                cacheDir.listFiles()?.forEach { it.delete() }
+            }
+            val file = File(cacheDir, DIAGNOSTICS_FILE_NAME)
+            file.writeText(diagnosticsContent, Charsets.UTF_8)
+            FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file
+            )
+        }.getOrNull()
+    }
+
+    internal fun buildEmailIntent(
+        recipientEmail: String,
+        subject: String,
+        body: String,
+        attachmentUri: Uri? = null
+    ): Intent {
+        if (attachmentUri != null) {
+            val emailSelectorIntent = Intent(Intent.ACTION_SENDTO).apply {
+                data = "mailto:".toUri()
+            }
+            return Intent(Intent.ACTION_SEND).apply {
+                putExtra(Intent.EXTRA_EMAIL, arrayOf(recipientEmail))
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_TEXT, body)
+                putExtra(Intent.EXTRA_STREAM, attachmentUri)
+                clipData = ClipData.newRawUri("Monatsblitz Diagnosedaten", attachmentUri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                selector = emailSelectorIntent
+            }
+        }
+
+        return Intent(Intent.ACTION_SENDTO).apply {
+            data = "mailto:".toUri()
+            putExtra(Intent.EXTRA_EMAIL, arrayOf(recipientEmail))
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            putExtra(Intent.EXTRA_TEXT, body)
+        }
+    }
+
     fun sendErrorReport(
         context: Context,
         actionTitle: String,
-        errorMessage: String,
-        serverUrl: String? = null
+        errorMessage: String? = null,
+        serverUrl: String? = null,
+        includeDiagnostics: Boolean = true
     ) {
-        val body = buildReportBody(actionTitle, errorMessage, serverUrl)
+        val crashReports = if (includeDiagnostics) {
+            CrashReportStore.getCrashReports(context)
+        } else {
+            emptyList()
+        }
+        val recentLogs = if (includeDiagnostics) {
+            AppLogCollector.collectRecentLogs()
+        } else {
+            ""
+        }
+        val diagnosticsContent = buildDiagnosticsContent(crashReports, recentLogs)
+        val attachmentUri = createDiagnosticsAttachmentUri(context, diagnosticsContent)
+
+        val body = buildReportBody(
+            actionTitle = actionTitle,
+            errorMessage = errorMessage,
+            serverUrl = serverUrl,
+            crashReportCount = crashReports.size,
+            hasDiagnosticsAttachment = attachmentUri != null
+        )
         val subject = "[Monatsblitz] Fehlerbericht: $actionTitle"
+        val recipientEmail = getDeveloperEmail(context)
+        val intent = buildEmailIntent(
+            recipientEmail = recipientEmail,
+            subject = subject,
+            body = body,
+            attachmentUri = attachmentUri
+        )
 
-        val mailtoUri = "mailto:$DEVELOPER_EMAIL".toUri().buildUpon()
-            .appendQueryParameter("subject", subject)
-            .appendQueryParameter("body", body)
-            .build()
-
-        val intent = Intent(Intent.ACTION_SENDTO, mailtoUri)
         try {
-            context.startActivity(Intent.createChooser(intent, "Fehlerbericht senden"))
+            val chooser = Intent.createChooser(intent, "Fehlerbericht senden").apply {
+                if (attachmentUri != null) {
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            context.startActivity(chooser)
         } catch (_: Exception) {
-            copyToClipboard(context, body)
-            Toast.makeText(context, "Keine E-Mail-App gefunden. Bericht wurde in die Zwischenablage kopiert.", Toast.LENGTH_LONG).show()
+            val fallbackText = if (diagnosticsContent.isNotBlank()) {
+                "$body\n$diagnosticsContent"
+            } else {
+                body
+            }
+            copyToClipboard(context, fallbackText)
+            Toast.makeText(
+                context,
+                "Keine E-Mail-App gefunden. Bericht wurde in die Zwischenablage kopiert.",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 

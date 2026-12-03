@@ -159,6 +159,7 @@ class CrosstableScreenTest {
         }
 
         composeTestRule.onNodeWithText("Alice").performClick()
+        composeTestRule.onNodeWithTag("crosstable_withdraw_player_action").assertExists().performClick()
         composeTestRule.onNodeWithTag("confirm_withdraw_player_button").assertExists()
         composeTestRule.onNodeWithText("Reguläre Wertung").assertExists()
         composeTestRule.onNodeWithTag("confirm_withdraw_player_button").performClick()

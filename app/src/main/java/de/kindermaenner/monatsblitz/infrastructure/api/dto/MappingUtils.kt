@@ -51,6 +51,13 @@ fun PlayerEntity.toNewPlayerDto() : NewPlayerDto =
         rufname = rufname.takeIf { it.isNotBlank() }
     )
 
+fun PlayerEntity.toUpdatePlayerDto() : UpdatePlayerDto =
+    UpdatePlayerDto(
+        forename = vorname,
+        surname = name,
+        rufname = rufname
+    )
+
 fun PlayerDto.toEntity() : PlayerEntity =
     PlayerEntity(
         remoteId = id,

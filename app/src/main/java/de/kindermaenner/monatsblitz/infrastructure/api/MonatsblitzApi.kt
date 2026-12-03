@@ -10,6 +10,7 @@ import de.kindermaenner.monatsblitz.infrastructure.api.dto.CreateResultDto
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.CreateResultsDto
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.CreateTournamentResponseDto
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.CreateYearPageDto
+import de.kindermaenner.monatsblitz.infrastructure.api.dto.DeletePlayerResponseDto
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.FinalizeRequestDto
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.FinalizeResponseDto
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.GameDto
@@ -28,10 +29,13 @@ import de.kindermaenner.monatsblitz.infrastructure.api.dto.ResultBatchResponseDt
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.ResultDto
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.TournamentDto
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.UpdateGameDto
+import de.kindermaenner.monatsblitz.infrastructure.api.dto.UpdatePlayerDto
+import de.kindermaenner.monatsblitz.infrastructure.api.dto.UpdatePlayerResponseDto
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.VerifyAuthResponseDto
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.WithdrawPlayerDto
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.WithdrawPlayerResponseDto
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
@@ -57,6 +61,18 @@ interface MonatsblitzApi {
     suspend fun createPlayers(
         @Body request: List<NewPlayerDto>
     ): PlayerBatchResponseDto
+
+    @PUT("player/{id}")
+    suspend fun updatePlayer(
+        @Path("id") id: Long,
+        @Body request: UpdatePlayerDto
+    ): UpdatePlayerResponseDto
+
+    @DELETE("player/{id}")
+    suspend fun deletePlayer(
+        @Path("id") id: Long,
+        @Header("X-MB-Maintenance-Key") maintenanceKey: String
+    ): DeletePlayerResponseDto
 
     // Mode interface
     @GET("modes")

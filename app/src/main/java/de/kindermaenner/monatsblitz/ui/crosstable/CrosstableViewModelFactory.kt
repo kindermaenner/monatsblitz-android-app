@@ -11,6 +11,7 @@ import de.kindermaenner.monatsblitz.domain.usecase.CalculatePlayerPointsUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.CreateTournamentRankingsUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SetGameResultUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SyncPlayersUseCase
+import de.kindermaenner.monatsblitz.domain.usecase.UpdatePlayerUseCase
 
 class CrosstableViewModelFactory(
     private val tournamentRepository: TournamentRepository,
@@ -22,7 +23,8 @@ class CrosstableViewModelFactory(
     private val settingsRepository: SettingsRepository? = null,
     private val playerRepository: PlayerRepository? = null,
     private val addPlayerUseCase: AddPlayerUseCase? = null,
-    private val syncPlayersUseCase: SyncPlayersUseCase? = null
+    private val syncPlayersUseCase: SyncPlayersUseCase? = null,
+    private val updatePlayerUseCase: UpdatePlayerUseCase? = null
 ) : ViewModelProvider.Factory {
 
     constructor(
@@ -58,7 +60,8 @@ class CrosstableViewModelFactory(
                 settingsRepository,
                 playerRepository,
                 addPlayerUseCase,
-                syncPlayersUseCase
+                syncPlayersUseCase,
+                updatePlayerUseCase
             ) as T
         }
 

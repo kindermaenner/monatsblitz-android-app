@@ -27,3 +27,30 @@ data class CreatePlayerResponseDto(
     val playerId: Long? = null,
     val message: String? = null
 )
+
+@Serializable
+data class UpdatePlayerDto(
+    val forename: String,
+    val surname: String,
+    val rufname: String = ""
+)
+
+@Serializable
+data class UpdatePlayerResponseDto(
+    val success: Boolean,
+    @SerialName("player_id")
+    val playerId: Long? = null,
+    val forename: String? = null,
+    val surname: String? = null,
+    val rufname: String? = null,
+    val message: String? = null
+)
+
+@Serializable
+data class DeletePlayerResponseDto(
+    val success: Boolean,
+    @SerialName("player_id")
+    val playerId: Long? = null,
+    val deleted: Boolean = false,
+    val message: String? = null
+)

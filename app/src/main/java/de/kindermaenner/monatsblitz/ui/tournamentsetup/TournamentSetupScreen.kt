@@ -30,6 +30,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
@@ -66,6 +68,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -94,6 +98,8 @@ import de.kindermaenner.monatsblitz.domain.model.Player
 import de.kindermaenner.monatsblitz.domain.model.PlayerFilterMode
 import de.kindermaenner.monatsblitz.domain.model.PlayerSortField
 import de.kindermaenner.monatsblitz.domain.model.PlayerSortOrder
+import de.kindermaenner.monatsblitz.ui.components.DeletePlayerDialog
+import de.kindermaenner.monatsblitz.ui.components.EditPlayerDialog
 import de.kindermaenner.monatsblitz.ui.tournamentsetup.components.GameModeDropdownSelector
 
 internal fun matchesPlayerSearch(player: Player, query: String): Boolean {
@@ -133,6 +139,13 @@ fun TournamentSetupScreen(
     val canStartTournament = state.selectedPlayerIds.size >= 2 && state.selectedMode != null
     var isSettingsExpanded by rememberSaveable { mutableStateOf(true) }
     val playerListState = rememberLazyListState()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) {
+        viewModel.snackbarEvent.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
 
     LaunchedEffect(playerListState) {
         snapshotFlow { playerListState.isScrollInProgress }
@@ -164,6 +177,28 @@ fun TournamentSetupScreen(
         onNameChanged = viewModel::onNewPlayerNameChanged,
         onConfirm = viewModel::addNewPlayer,
         onDismiss = { viewModel.onShowAddPlayerDialog(false) }
+    )
+
+    EditPlayerDialog(
+        player = state.editingPlayer,
+        vorname = state.editPlayerVorname,
+        name = state.editPlayerName,
+        rufname = state.editPlayerRufname,
+        isSubmitting = state.isUpdatingPlayer,
+        error = state.editPlayerError,
+        onVornameChanged = viewModel::onEditPlayerVornameChanged,
+        onNameChanged = viewModel::onEditPlayerNameChanged,
+        onRufnameChanged = viewModel::onEditPlayerRufnameChanged,
+        onConfirm = viewModel::confirmEditPlayer,
+        onDismiss = viewModel::onDismissEditPlayerDialog
+    )
+
+    DeletePlayerDialog(
+        player = state.deletingPlayer,
+        isDeleting = state.isDeletingPlayer,
+        error = state.deletePlayerError,
+        onConfirm = viewModel::confirmDeletePlayer,
+        onDismiss = viewModel::onDismissDeletePlayerDialog
     )
 
     AddModeDialog(
@@ -351,6 +386,7 @@ fun TournamentSetupScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TournamentSetupTopBar(
                 isSyncingPlayers = state.isSyncingPlayers,
@@ -417,7 +453,10 @@ fun TournamentSetupScreen(
                             isSettingsExpanded = false
                         }
                         viewModel.onPlayerChecked(playerId, checked)
-                    }
+                    },
+                    onEditPlayer = viewModel::onStartEditPlayer,
+                    onDeletePlayer = viewModel::onStartDeletePlayer,
+                    canDeletePlayer = viewModel::canDeletePlayer
                 ),
                 modifier = Modifier.weight(1f)
             )
@@ -1001,7 +1040,10 @@ data class TournamentPlayerListActions(
     val onShowOnlySelectedChanged: (Boolean) -> Unit,
     val onSelectSortOrder: (PlayerSortOrder) -> Unit,
     val onClearSelectedPlayers: () -> Unit,
-    val onPlayerChecked: (Long, Boolean) -> Unit
+    val onPlayerChecked: (Long, Boolean) -> Unit,
+    val onEditPlayer: (Player) -> Unit = {},
+    val onDeletePlayer: (Player) -> Unit = {},
+    val canDeletePlayer: (Player) -> Boolean = { false }
 )
 
 @Composable
@@ -1066,6 +1108,9 @@ private fun TournamentPlayerList(
             query = query,
             listState = listState,
             onPlayerChecked = actions.onPlayerChecked,
+            onEditPlayer = actions.onEditPlayer,
+            onDeletePlayer = actions.onDeletePlayer,
+            canDeletePlayer = actions.canDeletePlayer,
             modifier = Modifier.weight(1f)
         )
     }
@@ -1261,6 +1306,9 @@ private fun TournamentPlayerListContent(
     selectedMatching: List<Player>,
     query: String,
     onPlayerChecked: (Long, Boolean) -> Unit,
+    onEditPlayer: (Player) -> Unit,
+    onDeletePlayer: (Player) -> Unit,
+    canDeletePlayer: (Player) -> Boolean,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState()
 ) {
@@ -1285,7 +1333,10 @@ private fun TournamentPlayerListContent(
                     query = query,
                     showDetailedSyncIndicators = state.showDetailedSyncIndicators,
                     sortField = state.sortField,
-                    onPlayerChecked = onPlayerChecked
+                    onPlayerChecked = onPlayerChecked,
+                    onEditPlayer = onEditPlayer,
+                    onDeletePlayer = onDeletePlayer,
+                    canDeletePlayer = canDeletePlayer
                 )
             } else {
                 val emptyMessage = when {
@@ -1299,7 +1350,10 @@ private fun TournamentPlayerListContent(
                     emptyMessage = emptyMessage,
                     showDetailedSyncIndicators = state.showDetailedSyncIndicators,
                     sortField = state.sortField,
-                    onPlayerChecked = onPlayerChecked
+                    onPlayerChecked = onPlayerChecked,
+                    onEditPlayer = onEditPlayer,
+                    onDeletePlayer = onDeletePlayer,
+                    canDeletePlayer = canDeletePlayer
                 )
             }
         }
@@ -1312,7 +1366,10 @@ private fun LazyListScope.renderSelectedOnlyPlayers(
     query: String,
     showDetailedSyncIndicators: Boolean,
     sortField: PlayerSortField,
-    onPlayerChecked: (Long, Boolean) -> Unit
+    onPlayerChecked: (Long, Boolean) -> Unit,
+    onEditPlayer: (Player) -> Unit,
+    onDeletePlayer: (Player) -> Unit,
+    canDeletePlayer: (Player) -> Boolean
 ) {
     if (selectedMatching.isEmpty()) {
         item {
@@ -1336,7 +1393,10 @@ private fun LazyListScope.renderSelectedOnlyPlayers(
                 selected = true,
                 showDirtyIndicator = showDetailedSyncIndicators,
                 sortField = sortField,
-                onCheckedChange = { checked -> onPlayerChecked(player.id, checked) }
+                canDelete = canDeletePlayer(player),
+                onCheckedChange = { checked -> onPlayerChecked(player.id, checked) },
+                onEditClick = { onEditPlayer(player) },
+                onDeleteClick = { onDeletePlayer(player) }
             )
         }
     }
@@ -1348,7 +1408,10 @@ private fun LazyListScope.renderAllPlayers(
     emptyMessage: String,
     showDetailedSyncIndicators: Boolean,
     sortField: PlayerSortField,
-    onPlayerChecked: (Long, Boolean) -> Unit
+    onPlayerChecked: (Long, Boolean) -> Unit,
+    onEditPlayer: (Player) -> Unit,
+    onDeletePlayer: (Player) -> Unit,
+    canDeletePlayer: (Player) -> Boolean
 ) {
     if (players.isEmpty()) {
         item {
@@ -1371,7 +1434,10 @@ private fun LazyListScope.renderAllPlayers(
                 selected = player.id in selectedPlayerIds,
                 showDirtyIndicator = showDetailedSyncIndicators,
                 sortField = sortField,
-                onCheckedChange = { checked -> onPlayerChecked(player.id, checked) }
+                canDelete = canDeletePlayer(player),
+                onCheckedChange = { checked -> onPlayerChecked(player.id, checked) },
+                onEditClick = { onEditPlayer(player) },
+                onDeleteClick = { onDeletePlayer(player) }
             )
         }
     }
@@ -1383,8 +1449,13 @@ private fun PlayerRow(
     selected: Boolean,
     showDirtyIndicator: Boolean,
     sortField: PlayerSortField = PlayerSortField.FIRST_NAME,
-    onCheckedChange: (Boolean) -> Unit
+    canDelete: Boolean = false,
+    onCheckedChange: (Boolean) -> Unit,
+    onEditClick: () -> Unit = {},
+    onDeleteClick: () -> Unit = {}
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
     val baseDisplayName = if (sortField == PlayerSortField.LAST_NAME && player.name.isNotBlank() && player.vorname.isNotBlank()) {
         "${player.name}, ${player.vorname}"
     } else {
@@ -1404,33 +1475,95 @@ private fun PlayerRow(
             checked = selected,
             onCheckedChange = onCheckedChange
         )
-        Text(
-            text = displayName,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            modifier = Modifier.padding(start = 8.dp)
-        )
-        if (player.isLocal) {
-            Spacer(modifier = Modifier.width(6.dp))
-            Surface(
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-            ) {
-                Text(
-                    text = "Lokal",
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 8.dp)
+        ) {
+            Text(
+                text = displayName,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (player.isLocal) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                ) {
+                    Text(
+                        text = "Lokal",
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                    )
+                }
+            }
+            if (showDirtyIndicator && player.dirty) {
+                Spacer(modifier = Modifier.size(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .background(color = MaterialTheme.colorScheme.tertiary, shape = CircleShape)
                 )
             }
         }
-        if (showDirtyIndicator && player.dirty) {
-            Spacer(modifier = Modifier.size(6.dp))
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .background(color = MaterialTheme.colorScheme.tertiary, shape = CircleShape)
-            )
+        Box {
+            IconButton(
+                onClick = { menuExpanded = true },
+                modifier = Modifier.testTag("player_menu_button_${player.id}")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MoreVert,
+                    contentDescription = "Optionen für $displayName",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Bearbeiten") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = null
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onEditClick()
+                    },
+                    modifier = Modifier.testTag("player_edit_option_${player.id}")
+                )
+                if (canDelete) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "Löschen",
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onDeleteClick()
+                        },
+                        modifier = Modifier.testTag("player_delete_option_${player.id}")
+                    )
+                }
+            }
         }
     }
 }

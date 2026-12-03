@@ -14,7 +14,7 @@ The motivation and overall project context are documented in the [Monatsblitz Wo
 **Monatsblitz** is a specialized Android application designed for chess clubs (specifically SG Königslutter) to manage their monthly blitz chess tournaments. It serves as a mobile client that operates primarily offline during tournaments and synchronizes data with a central WordPress-based backend.
 
 ## Key Features
-*   **Player Management:** Browse and select participants from a player list synchronized via the WordPress REST API.
+*   **Player Management:** Browse, select, edit, and delete participants synchronized via the WordPress REST API. Player details (first name, last name, optional nickname) can be edited at any time—including during an active tournament—using the appropriate source (local Room DB or server sync). Deletion is restricted to outside of tournaments: local players can be deleted by any user, while synchronized online players can only be deleted in Admin Mode (`X-MB-Maintenance-Key`) if unreferenced across all tournaments, games, and results.
 *   **Flexible Tournament Setup & Dynamic Modes:**
     *   Dynamic game mode catalog synchronized with WordPress (`wp_monatsblitz_modes`).
     *   Add new modes directly from the app, either permanently with server synchronization or as a one-shot tournament (e.g., club anniversary blitz).

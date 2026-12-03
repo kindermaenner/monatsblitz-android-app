@@ -28,6 +28,29 @@ Players
     * GET /players
         * Returns all players.
 
+    * PUT /player/{id}
+        * Updates an existing player's forename, surname, and optional rufname (Header: X-MB-Key).
+        * Body (JSON):
+            forename: first name (required)
+            surname: last name (required)
+            rufname (optional): nickname / call name
+        * Behavior:
+            Returns HTTP 400 on missing/invalid data, HTTP 404 if not found, HTTP 409 if another player with the same (forename, surname, rufname) already exists.
+        * Response (JSON):
+            success: true
+            player_id: updated player ID
+            forename, surname, rufname: saved values
+
+    * DELETE /player/{id}
+        * Permanently deletes an unreferenced player (Header: X-MB-Maintenance-Key, admin only).
+        * Behavior:
+            Checks references in tournament_players, games, and results.
+            Returns HTTP 404 if not found, HTTP 409 if still referenced.
+        * Response (JSON):
+            success: true
+            player_id: deleted player ID
+            deleted: true
+
 Tournaments
 
 

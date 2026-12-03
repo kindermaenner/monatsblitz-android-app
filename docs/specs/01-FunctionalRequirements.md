@@ -12,7 +12,13 @@ Die App dient als mobiles Werkzeug für Turnierleiter, um monatliche Blitzschach
 *   **Spieler-Synchronisation:** Die Liste der bestehenden Spieler wird automatisch mit dem WordPress-Backend synchronisiert.
 *   **Spielerneuanlage:**
     *   Turnierleiter können neue Spieler manuell in der App anlegen. Diese werden lokal gespeichert und beim nächsten Sync an WordPress übertragen.
-    *   **Namenseindeutigkeit:** Es darf keine zwei Spieler mit gleichem Namen geben. Vorname und Nachname bilden zusammen das eindeutige Kriterium. Die App validiert Eingaben (getrimmt, case-insensitive) gegen alle lokal und remote vorhandenen Spieler. Die Neuanlage eines bereits existierenden Namens wird mit einer Fehlermeldung unterbunden.
+    *   **Namenseindeutigkeit:** Es darf keine zwei Spieler mit gleichem Namen geben. Vorname, Nachname und optionaler Rufname bilden zusammen das eindeutige Kriterium. Die App validiert Eingaben (getrimmt, case-insensitive) gegen alle lokal und remote vorhandenen Spieler. Die Neuanlage eines bereits existierenden Namens wird mit einer Fehlermeldung unterbunden.
+*   **Spielerdaten bearbeiten & löschen:**
+    *   **Bearbeiten (jederzeit möglich):** Über das 3-Punkte-Menü neben einem Spieler im Setup können Vorname, Nachname und Rufname jederzeit korrigiert werden. Rein lokale Spieler werden nur lokal aktualisiert; Online-Spieler werden lokal gespeichert und mit dem Server synchronisiert (`PUT /player/{id}`).
+    *   **Löschen (nur außerhalb von Turnieren):** Über das 3-Punkte-Menü im Setup ist die Option *„Löschen“* nur sichtbar, wenn sie erlaubt ist:
+        *   Rein lokale (sowie noch nicht synchronisierte) Spieler dürfen von jedem Nutzer gelöscht werden.
+        *   Synchronisierte Online-Spieler dürfen ausschließlich im **Admin-Modus** (`X-MB-Maintenance-Key`) bei aktiver Serververbindung gelöscht werden und nur dann, wenn der Spieler auf dem Server nirgends (Turniere, Partien, Ergebnisse) referenziert wird (`DELETE /player/{id}`, sonst `409 Conflict`).
+        *   Auf dem Server gelöschte Spieler werden beim nächsten Spieler-Sync automatisch auch lokal auf anderen Geräten bereinigt.
 *   **Modus-Konfiguration & Dynamische Modi:**
     *   **Auswahlliste:** Dropdown mit allen bekannten Modi (z. B. "3+2", "5+0", "10+0").
     *   **Neuen Modus hinzufügen:** Über "+ Neuer Modus" im Dropdown können direkt neue Modi angelegt werden:
@@ -30,9 +36,9 @@ Die App dient als mobiles Werkzeug für Turnierleiter, um monatliche Blitzschach
     *   Anzeige aller Paarungen in einer Matrix-Ansicht (Crosstable).
     *   Eingabe von Ergebnissen (1:0, 0:1, ½:½, +:-, -:+).
     *   Ergebnisse werden sofort in der lokalen Datenbank persistiert (Single Source of Truth).
-*   **Vorzeitiger Rücktritt (Player Withdrawal):**
-    *   Turnierleiter können vorzeitig ausscheidende Spieler (z. B. Jugendliche) durch Klick auf den Spielernamen markieren.
-    *   Automatische Wertung offener Partien nach Auswahl:
+*   **Spieler-Aktionen während des Turniers (Bearbeiten & Vorzeitiger Rücktritt):**
+    *   Durch Klick auf den Spielernamen in der Kreuztabelle öffnet sich ein kompaktes Aktionsmenü mit *„Spielerdaten bearbeiten“* (jederzeit im offenen Turnier, inkl. direkter Übernahme in Kreuztabelle/Rangliste und Sync für Online-Spieler) sowie – für aktive Spieler – *„Spieler zurückziehen“*. Das Löschen von Spielern ist während eines Turniers nicht möglich.
+    *   Automatische Wertung offener Partien bei Rücktritt nach Auswahl:
         *   Ungespieltes Remis (`=:=`, 0.5 Punkte für beide Spieler).
         *   Kampflose Niederlage (`-:+`, 0 Punkte für den Aussteigenden, 1 Punkt für Gegner).
     *   Kennzeichnung ausgetretener Spieler mit `(z)` (*zurückgetreten*) in Kreuztabelle, Rangliste und Veröffentlichungen.

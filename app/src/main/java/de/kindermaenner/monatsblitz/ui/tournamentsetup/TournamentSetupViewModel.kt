@@ -14,8 +14,10 @@ import de.kindermaenner.monatsblitz.domain.repository.SettingsRepository
 import de.kindermaenner.monatsblitz.domain.repository.TournamentRepository
 import de.kindermaenner.monatsblitz.domain.usecase.AddPlayerUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.CreateTournamentUseCase
+import de.kindermaenner.monatsblitz.domain.usecase.DeletePlayerUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SyncModesUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SyncPlayersUseCase
+import de.kindermaenner.monatsblitz.domain.usecase.UpdatePlayerUseCase
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.toDetailedErrorMessage
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,7 +49,9 @@ class TournamentSetupViewModel(
     private val settingsRepository: SettingsRepository? = null,
     private val tournamentRepository: TournamentRepository? = null,
     private val modeRepository: ModeRepository? = null,
-    private val syncModesUseCase: SyncModesUseCase? = null
+    private val syncModesUseCase: SyncModesUseCase? = null,
+    private val updatePlayerUseCase: UpdatePlayerUseCase? = null,
+    private val deletePlayerUseCase: DeletePlayerUseCase? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TournamentSetupUiState(isLoading = true))
@@ -55,6 +59,9 @@ class TournamentSetupViewModel(
 
     private val _navigationEffect = MutableSharedFlow<Long>()
     val navigationEffect = _navigationEffect.asSharedFlow()
+
+    private val _snackbarEvent = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val snackbarEvent = _snackbarEvent.asSharedFlow()
 
     private var hasPreselectedMode = false
 
@@ -138,6 +145,11 @@ class TournamentSetupViewModel(
             viewModelScope.launch {
                 settingsRepository.activePlayersCutoffMonths.collect { months ->
                     _uiState.update { it.copy(activeCutoffMonths = months) }
+                }
+            }
+            viewModelScope.launch {
+                settingsRepository.maintenanceApiKey.collect { key ->
+                    _uiState.update { it.copy(isAdminMode = key.isNotBlank()) }
                 }
             }
         }
@@ -648,6 +660,137 @@ class TournamentSetupViewModel(
                 isLoading = false,
                 loadingMessage = null
             )
+        }
+    }
+
+    fun canDeletePlayer(player: Player): Boolean {
+        val state = _uiState.value
+        if (player.isLocal || player.remoteId == null) return true
+        return state.isAdminMode && state.isServerConfigured && !state.isStandaloneOffline
+    }
+
+    fun onStartEditPlayer(player: Player) {
+        _uiState.update {
+            it.copy(
+                editingPlayer = player,
+                editPlayerVorname = player.vorname,
+                editPlayerName = player.name,
+                editPlayerRufname = player.rufname ?: "",
+                editPlayerError = null,
+                isUpdatingPlayer = false
+            )
+        }
+    }
+
+    fun onEditPlayerVornameChanged(value: String) {
+        _uiState.update { it.copy(editPlayerVorname = value, editPlayerError = null) }
+    }
+
+    fun onEditPlayerNameChanged(value: String) {
+        _uiState.update { it.copy(editPlayerName = value, editPlayerError = null) }
+    }
+
+    fun onEditPlayerRufnameChanged(value: String) {
+        _uiState.update { it.copy(editPlayerRufname = value, editPlayerError = null) }
+    }
+
+    fun onDismissEditPlayerDialog() {
+        if (_uiState.value.isUpdatingPlayer) return
+        _uiState.update {
+            it.copy(
+                editingPlayer = null,
+                editPlayerVorname = "",
+                editPlayerName = "",
+                editPlayerRufname = "",
+                editPlayerError = null,
+                isUpdatingPlayer = false
+            )
+        }
+    }
+
+    fun confirmEditPlayer() {
+        val state = _uiState.value
+        val player = state.editingPlayer ?: return
+        val useCase = updatePlayerUseCase ?: UpdatePlayerUseCase(playerRepository)
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUpdatingPlayer = true, editPlayerError = null) }
+            try {
+                useCase(
+                    id = player.id,
+                    vorname = state.editPlayerVorname,
+                    name = state.editPlayerName,
+                    rufname = state.editPlayerRufname
+                )
+                _uiState.update {
+                    it.copy(
+                        editingPlayer = null,
+                        editPlayerVorname = "",
+                        editPlayerName = "",
+                        editPlayerRufname = "",
+                        editPlayerError = null,
+                        isUpdatingPlayer = false
+                    )
+                }
+                _snackbarEvent.emit("Spielerdaten gespeichert")
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isUpdatingPlayer = false,
+                        editPlayerError = e.message ?: "Fehler beim Speichern der Spielerdaten"
+                    )
+                }
+            }
+        }
+    }
+
+    fun onStartDeletePlayer(player: Player) {
+        if (!canDeletePlayer(player)) return
+        _uiState.update {
+            it.copy(
+                deletingPlayer = player,
+                deletePlayerError = null,
+                isDeletingPlayer = false
+            )
+        }
+    }
+
+    fun onDismissDeletePlayerDialog() {
+        if (_uiState.value.isDeletingPlayer) return
+        _uiState.update {
+            it.copy(
+                deletingPlayer = null,
+                deletePlayerError = null,
+                isDeletingPlayer = false
+            )
+        }
+    }
+
+    fun confirmDeletePlayer() {
+        val player = _uiState.value.deletingPlayer ?: return
+        val useCase = deletePlayerUseCase ?: DeletePlayerUseCase(playerRepository)
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isDeletingPlayer = true, deletePlayerError = null) }
+            try {
+                useCase(player.id)
+                _uiState.update { state ->
+                    state.copy(
+                        selectedPlayerIds = state.selectedPlayerIds - player.id,
+                        deletingPlayer = null,
+                        deletePlayerError = null,
+                        isDeletingPlayer = false
+                    )
+                }
+                _snackbarEvent.emit("${player.fullName} gelöscht")
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isDeletingPlayer = false,
+                        deletePlayerError = e.message ?: "Fehler beim Löschen des Spielers"
+                    )
+                }
+            }
         }
     }
 }

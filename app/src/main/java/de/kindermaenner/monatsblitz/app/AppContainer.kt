@@ -14,6 +14,7 @@ import de.kindermaenner.monatsblitz.domain.usecase.CreateNewGamesUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.CreateTournamentDumpUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.CreateTournamentRankingsUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.CreateTournamentUseCase
+import de.kindermaenner.monatsblitz.domain.usecase.DeletePlayerUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.FinalizeTournamentUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SetGameResultUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SyncGameResultsUseCase
@@ -21,6 +22,7 @@ import de.kindermaenner.monatsblitz.domain.usecase.SyncModesUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SyncPlayersUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SyncTournamentUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.TestBackendConnectionUseCase
+import de.kindermaenner.monatsblitz.domain.usecase.UpdatePlayerUseCase
 import de.kindermaenner.monatsblitz.infrastructure.TournamentStorage
 import de.kindermaenner.monatsblitz.infrastructure.api.ModeRemoteDataSource
 import de.kindermaenner.monatsblitz.infrastructure.api.PlayerRemoteDataSource
@@ -91,6 +93,10 @@ class AppContainer(context: Context) {
     )
 
     val addPlayerUseCase = AddPlayerUseCase(playerRepository)
+
+    val updatePlayerUseCase = UpdatePlayerUseCase(playerRepository)
+
+    val deletePlayerUseCase = DeletePlayerUseCase(playerRepository)
 
     val createNewGamesUseCase = CreateNewGamesUseCase()
 
@@ -164,7 +170,9 @@ class AppContainer(context: Context) {
             settingsRepository = appSettingsStorage,
             tournamentRepository = tournamentRepository,
             modeRepository = modeRepository,
-            syncModesUseCase = syncModesUseCase
+            syncModesUseCase = syncModesUseCase,
+            updatePlayerUseCase = updatePlayerUseCase,
+            deletePlayerUseCase = deletePlayerUseCase
         )
 
     fun crosstableViewModelFactory(tournamentId: Long) =
@@ -178,7 +186,8 @@ class AppContainer(context: Context) {
             appSettingsStorage,
             playerRepository,
             addPlayerUseCase,
-            syncPlayersUseCase
+            syncPlayersUseCase,
+            updatePlayerUseCase
         )
 
     val rootViewModelFactory =

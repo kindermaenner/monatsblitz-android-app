@@ -14,6 +14,8 @@ import de.kindermaenner.monatsblitz.domain.repository.RemoteOpenTournamentInfo
 import de.kindermaenner.monatsblitz.domain.repository.TournamentRepository
 import de.kindermaenner.monatsblitz.domain.usecase.AddPlayerUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.CreateTournamentUseCase
+import de.kindermaenner.monatsblitz.domain.usecase.DeletePlayerUseCase
+import de.kindermaenner.monatsblitz.domain.usecase.UpdatePlayerUseCase
 import de.kindermaenner.monatsblitz.util.MainDispatcherRule
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -1185,5 +1187,90 @@ class TournamentSetupViewModelTest {
         coVerify(exactly = 0) { syncModesUseCase.invoke() }
         coVerify(exactly = 0) { syncPlayersUseCase.invoke() }
         coVerify(exactly = 0) { tournamentRepo.getRemoteOpenTournament() }
+    }
+
+    @Test
+    fun `canDeletePlayer allows local and unsynced players for everyone and online players only for admins online`() = runTest {
+        val localPlayer = Player(1L, "Lokal", "Max", isLocal = true, remoteId = null)
+        val unsyncedOnline = Player(2L, "Neu", "Anna", isLocal = false, remoteId = null)
+        val syncedOnline = Player(3L, "Online", "Tom", isLocal = false, remoteId = 30L)
+        coEvery { playerRepository.observePlayers() } returns flowOf(listOf(localPlayer, unsyncedOnline, syncedOnline))
+        val maintenanceKeyFlow = MutableStateFlow("")
+        coEvery { settingsRepository.maintenanceApiKey } returns maintenanceKeyFlow
+
+        val viewModel = TournamentSetupViewModel(
+            playerRepository = playerRepository,
+            createTournamentUseCase = createTournamentUseCase,
+            addPlayerUseCase = addPlayerUseCase,
+            settingsRepository = settingsRepository
+        )
+        advanceUntilIdle()
+
+        assertTrue(viewModel.canDeletePlayer(localPlayer))
+        assertTrue(viewModel.canDeletePlayer(unsyncedOnline))
+        assertFalse(viewModel.canDeletePlayer(syncedOnline))
+
+        maintenanceKeyFlow.value = "admin-key"
+        advanceUntilIdle()
+
+        assertTrue(viewModel.canDeletePlayer(syncedOnline))
+    }
+
+    @Test
+    fun `confirmEditPlayer updates player and clears dialog state`() = runTest {
+        val player = Player(5L, "Alt", "Max", rufname = "Mäx", isLocal = false, remoteId = 50L)
+        val updateUseCase = mockk<UpdatePlayerUseCase>()
+        coEvery { playerRepository.observePlayers() } returns flowOf(listOf(player))
+        coEvery { updateUseCase.invoke(5L, "Maximilian", "Neu", "Max") } returns player.copy(vorname = "Maximilian", name = "Neu", rufname = "Max")
+
+        val viewModel = TournamentSetupViewModel(
+            playerRepository = playerRepository,
+            createTournamentUseCase = createTournamentUseCase,
+            addPlayerUseCase = addPlayerUseCase,
+            updatePlayerUseCase = updateUseCase
+        )
+        advanceUntilIdle()
+
+        viewModel.onStartEditPlayer(player)
+        assertEquals(player, viewModel.uiState.value.editingPlayer)
+        viewModel.onEditPlayerVornameChanged("Maximilian")
+        viewModel.onEditPlayerNameChanged("Neu")
+        viewModel.onEditPlayerRufnameChanged("Max")
+
+        viewModel.confirmEditPlayer()
+        advanceUntilIdle()
+
+        coVerify { updateUseCase.invoke(5L, "Maximilian", "Neu", "Max") }
+        assertNull(viewModel.uiState.value.editingPlayer)
+        assertNull(viewModel.uiState.value.editPlayerError)
+    }
+
+    @Test
+    fun `confirmDeletePlayer removes player from selection and closes dialog`() = runTest {
+        val localPlayer = Player(7L, "Lokal", "Lisa", isLocal = true)
+        val deleteUseCase = mockk<DeletePlayerUseCase>()
+        coEvery { playerRepository.observePlayers() } returns flowOf(listOf(localPlayer))
+        coEvery { deleteUseCase.invoke(7L) } returns Unit
+
+        val viewModel = TournamentSetupViewModel(
+            playerRepository = playerRepository,
+            createTournamentUseCase = createTournamentUseCase,
+            addPlayerUseCase = addPlayerUseCase,
+            deletePlayerUseCase = deleteUseCase
+        )
+        advanceUntilIdle()
+
+        viewModel.onPlayerChecked(7L, true)
+        assertTrue(viewModel.uiState.value.selectedPlayerIds.contains(7L))
+
+        viewModel.onStartDeletePlayer(localPlayer)
+        assertEquals(localPlayer, viewModel.uiState.value.deletingPlayer)
+
+        viewModel.confirmDeletePlayer()
+        advanceUntilIdle()
+
+        coVerify { deleteUseCase.invoke(7L) }
+        assertNull(viewModel.uiState.value.deletingPlayer)
+        assertFalse(viewModel.uiState.value.selectedPlayerIds.contains(7L))
     }
 }

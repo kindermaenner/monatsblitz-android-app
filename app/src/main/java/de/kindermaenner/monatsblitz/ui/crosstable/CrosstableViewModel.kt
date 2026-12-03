@@ -16,6 +16,7 @@ import de.kindermaenner.monatsblitz.domain.usecase.CalculatePlayerPointsUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.CreateTournamentRankingsUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SetGameResultUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SyncPlayersUseCase
+import de.kindermaenner.monatsblitz.domain.usecase.UpdatePlayerUseCase
 import de.kindermaenner.monatsblitz.domain.util.PlayerNameFormatter
 import de.kindermaenner.monatsblitz.ui.crosstable.components.CrosstableRowData
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -41,7 +42,8 @@ class CrosstableViewModel(
     private val settingsRepository: SettingsRepository? = null,
     private val playerRepository: PlayerRepository? = null,
     private val addPlayerUseCase: AddPlayerUseCase? = null,
-    private val syncPlayersUseCase: SyncPlayersUseCase? = null
+    private val syncPlayersUseCase: SyncPlayersUseCase? = null,
+    private val updatePlayerUseCase: UpdatePlayerUseCase? = null
 ) : ViewModel() {
 
     constructor(
@@ -376,6 +378,39 @@ class CrosstableViewModel(
             repository.updateTournamentRounds(tournament.id, rounds)
             if (!isOfflineOrLocal(tournament)) {
                 tournamentSyncService?.triggerSync(tournament.id)
+            }
+        }
+    }
+
+    fun updatePlayer(
+        playerId: Long,
+        vorname: String,
+        name: String,
+        rufname: String? = null,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        if (uiState.value.syncStatus == SyncStatus.FINALIZED) return
+        val useCase = updatePlayerUseCase
+            ?: playerRepository?.let { UpdatePlayerUseCase(it) }
+            ?: run {
+                onError("Spieler bearbeiten nicht verfügbar")
+                return
+            }
+        viewModelScope.launch {
+            try {
+                val updated = useCase(
+                    id = playerId,
+                    vorname = vorname,
+                    name = name,
+                    rufname = rufname
+                )
+                if (!updated.isLocal && updated.dirty && !isStandaloneOfflineOrUnconfigured()) {
+                    runCatching { syncPlayersUseCase?.invoke() }
+                }
+                onSuccess()
+            } catch (e: Exception) {
+                onError(e.message ?: "Fehler beim Speichern der Spielerdaten")
             }
         }
     }

@@ -3,6 +3,7 @@ package de.kindermaenner.monatsblitz.ui.crosstable
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,11 +23,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SyncProblem
@@ -71,9 +74,11 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import de.kindermaenner.monatsblitz.domain.model.GameResult
+import de.kindermaenner.monatsblitz.domain.model.Player
 import de.kindermaenner.monatsblitz.domain.model.PlayerWithdrawRule
 import de.kindermaenner.monatsblitz.domain.model.SyncStatus
 import de.kindermaenner.monatsblitz.domain.model.Tournament
+import de.kindermaenner.monatsblitz.ui.components.EditPlayerDialog
 import de.kindermaenner.monatsblitz.ui.crosstable.components.AddPlayerToTournamentDialog
 import de.kindermaenner.monatsblitz.ui.crosstable.components.CrosstableHeader
 import de.kindermaenner.monatsblitz.ui.crosstable.components.CrosstableRow
@@ -94,7 +99,14 @@ fun CrosstableScreen(
     var showBackDialog by remember { mutableStateOf(false) }
     var showAddPlayerDialog by remember { mutableStateOf(false) }
     var showChangeRoundsDialog by remember { mutableStateOf(false) }
+    var playerActionTarget by remember { mutableStateOf<Triple<Player, String, Boolean>?>(null) }
     var playerToWithdraw by remember { mutableStateOf<Triple<Long, String, Boolean>?>(null) }
+    var editingPlayer by remember { mutableStateOf<Player?>(null) }
+    var editVorname by remember { mutableStateOf("") }
+    var editName by remember { mutableStateOf("") }
+    var editRufname by remember { mutableStateOf("") }
+    var editError by remember { mutableStateOf<String?>(null) }
+    var isUpdatingPlayer by remember { mutableStateOf(false) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) {
@@ -125,6 +137,73 @@ fun CrosstableScreen(
             onBackToSetup()
         },
         onDismiss = { showBackDialog = false }
+    )
+
+    PlayerActionDialog(
+        target = playerActionTarget,
+        onEditClick = { player ->
+            playerActionTarget = null
+            editingPlayer = player
+            editVorname = player.vorname
+            editName = player.name
+            editRufname = player.rufname ?: ""
+            editError = null
+            isUpdatingPlayer = false
+        },
+        onWithdrawClick = { player, displayName, isWithdrawn ->
+            playerActionTarget = null
+            playerToWithdraw = Triple(player.id, displayName, isWithdrawn)
+        },
+        onDismiss = { playerActionTarget = null }
+    )
+
+    EditPlayerDialog(
+        player = editingPlayer,
+        vorname = editVorname,
+        name = editName,
+        rufname = editRufname,
+        isSubmitting = isUpdatingPlayer,
+        error = editError,
+        onVornameChanged = {
+            editVorname = it
+            editError = null
+        },
+        onNameChanged = {
+            editName = it
+            editError = null
+        },
+        onRufnameChanged = {
+            editRufname = it
+            editError = null
+        },
+        onConfirm = {
+            val target = editingPlayer ?: return@EditPlayerDialog
+            isUpdatingPlayer = true
+            editError = null
+            viewModel.updatePlayer(
+                playerId = target.id,
+                vorname = editVorname,
+                name = editName,
+                rufname = editRufname,
+                onSuccess = {
+                    isUpdatingPlayer = false
+                    editingPlayer = null
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar("Spielerdaten gespeichert")
+                    }
+                },
+                onError = { err ->
+                    isUpdatingPlayer = false
+                    editError = err
+                }
+            )
+        },
+        onDismiss = {
+            if (!isUpdatingPlayer) {
+                editingPlayer = null
+                editError = null
+            }
+        }
     )
 
     PlayerWithdrawDialog(
@@ -283,11 +362,97 @@ fun CrosstableScreen(
                 onSelectLeg = viewModel::selectLeg,
                 onSetResult = viewModel::setResult,
                 onPlayerNameClick = { playerId, playerName, isWithdrawn ->
-                    playerToWithdraw = Triple(playerId, playerName, isWithdrawn)
+                    val player = tournament.players.firstOrNull { it.id == playerId }
+                    if (player != null) {
+                        playerActionTarget = Triple(player, playerName, isWithdrawn)
+                    } else {
+                        playerToWithdraw = Triple(playerId, playerName, isWithdrawn)
+                    }
                 }
             )
         }
     }
+}
+
+@Composable
+private fun PlayerActionDialog(
+    target: Triple<Player, String, Boolean>?,
+    onEditClick: (Player) -> Unit,
+    onWithdrawClick: (Player, String, Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    if (target == null) return
+    val (player, displayName, isWithdrawn) = target
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(player.fullName) },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (isWithdrawn) {
+                    Text(
+                        text = "$displayName ist bereits vorzeitig aus dem Turnier ausgeschieden (z).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onEditClick(player) }
+                        .padding(vertical = 12.dp, horizontal = 4.dp)
+                        .testTag("crosstable_edit_player_action")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "Spielerdaten bearbeiten",
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                }
+
+                if (!isWithdrawn) {
+                    HorizontalDivider()
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onWithdrawClick(player, displayName, isWithdrawn) }
+                            .padding(vertical = 12.dp, horizontal = 4.dp)
+                            .testTag("crosstable_withdraw_player_action")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PersonRemove,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = "Spieler zurückziehen",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Schließen")
+            }
+        }
+    )
 }
 
 @Composable

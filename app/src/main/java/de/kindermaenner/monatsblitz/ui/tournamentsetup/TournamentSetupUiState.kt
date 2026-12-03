@@ -27,6 +27,7 @@ data class TournamentSetupUiState(
     val tournamentLabel: String = "",
     val isServerConfigured: Boolean = true,
     val isStandaloneOffline: Boolean = false,
+    val isAdminMode: Boolean = false,
 
     val showConfirmParallelTournamentDialog: Boolean = false,
     val parallelTournamentWarningText: String? = null,
@@ -37,6 +38,17 @@ data class TournamentSetupUiState(
     val newPlayerRufname: String = "",
     val newPlayerIsLocal: Boolean = false,
     val addPlayerError: String? = null,
+
+    val editingPlayer: Player? = null,
+    val editPlayerVorname: String = "",
+    val editPlayerName: String = "",
+    val editPlayerRufname: String = "",
+    val editPlayerError: String? = null,
+    val isUpdatingPlayer: Boolean = false,
+
+    val deletingPlayer: Player? = null,
+    val deletePlayerError: String? = null,
+    val isDeletingPlayer: Boolean = false,
 
     val showAddModeDialog: Boolean = false,
     val showConfirmAddModeDialog: Boolean = false,

@@ -71,4 +71,10 @@ interface PlayerDao {
     WHERE id = :playerId
 """)
     suspend fun promoteLocalPlayer(playerId: Long)
+
+    @Query("DELETE FROM players WHERE id = :playerId")
+    suspend fun deleteById(playerId: Long)
+
+    @Query("DELETE FROM players WHERE id IN (:playerIds)")
+    suspend fun deleteByIds(playerIds: List<Long>)
 }

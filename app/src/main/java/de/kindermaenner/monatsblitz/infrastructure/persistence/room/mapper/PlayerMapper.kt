@@ -12,7 +12,8 @@ fun PlayerEntity.toDomain(): Player =
         rufname = rufname.takeIf { it.isNotBlank() },
         dirty = dirty,
         isLocal = isLocal,
-        lastParticipated = lastParticipated
+        lastParticipated = lastParticipated,
+        remoteId = remoteId
     )
 
 fun Player.toEntity(): PlayerEntity =
@@ -21,7 +22,7 @@ fun Player.toEntity(): PlayerEntity =
         name = name,
         vorname = vorname,
         rufname = rufname ?: "",
-        remoteId = null,
+        remoteId = remoteId,
         dirty = !isLocal,
         isLocal = isLocal,
         lastParticipated = lastParticipated

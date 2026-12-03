@@ -8,8 +8,10 @@ import de.kindermaenner.monatsblitz.domain.repository.SettingsRepository
 import de.kindermaenner.monatsblitz.domain.repository.TournamentRepository
 import de.kindermaenner.monatsblitz.domain.usecase.AddPlayerUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.CreateTournamentUseCase
+import de.kindermaenner.monatsblitz.domain.usecase.DeletePlayerUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SyncModesUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SyncPlayersUseCase
+import de.kindermaenner.monatsblitz.domain.usecase.UpdatePlayerUseCase
 
 class TournamentSetupViewModelFactory(
     private val playerRepository: PlayerRepository,
@@ -19,7 +21,9 @@ class TournamentSetupViewModelFactory(
     private val settingsRepository: SettingsRepository? = null,
     private val tournamentRepository: TournamentRepository? = null,
     private val modeRepository: ModeRepository? = null,
-    private val syncModesUseCase: SyncModesUseCase? = null
+    private val syncModesUseCase: SyncModesUseCase? = null,
+    private val updatePlayerUseCase: UpdatePlayerUseCase? = null,
+    private val deletePlayerUseCase: DeletePlayerUseCase? = null
 ) : ViewModelProvider.Factory {
 
     override fun <T : ViewModel> create(
@@ -35,7 +39,9 @@ class TournamentSetupViewModelFactory(
                 settingsRepository = settingsRepository,
                 tournamentRepository = tournamentRepository,
                 modeRepository = modeRepository,
-                syncModesUseCase = syncModesUseCase
+                syncModesUseCase = syncModesUseCase,
+                updatePlayerUseCase = updatePlayerUseCase,
+                deletePlayerUseCase = deletePlayerUseCase
             ) as T
         }
 

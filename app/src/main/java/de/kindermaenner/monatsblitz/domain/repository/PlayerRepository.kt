@@ -15,6 +15,16 @@ interface PlayerRepository {
 
     suspend fun createPlayer(newPlayer: NewPlayer) : Player
 
+    suspend fun getPlayerById(id: Long): Player? = null
+
+    suspend fun updatePlayer(id: Long, vorname: String, name: String, rufname: String?): Player {
+        throw UnsupportedOperationException("updatePlayer not implemented")
+    }
+
+    suspend fun deletePlayer(id: Long) {
+        throw UnsupportedOperationException("deletePlayer not implemented")
+    }
+
     suspend fun promotePlayer(id: Long)
 
     suspend fun syncPlayers()

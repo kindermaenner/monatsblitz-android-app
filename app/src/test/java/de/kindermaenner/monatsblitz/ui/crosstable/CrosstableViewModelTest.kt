@@ -16,6 +16,7 @@ import de.kindermaenner.monatsblitz.domain.usecase.CalculatePlayerPointsUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.CreateTournamentRankingsUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SetGameResultUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SyncPlayersUseCase
+import de.kindermaenner.monatsblitz.domain.usecase.UpdatePlayerUseCase
 import de.kindermaenner.monatsblitz.util.MainDispatcherRule
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -814,5 +815,37 @@ class CrosstableViewModelTest {
         coVerify(exactly = 1) { addPlayerUseCase.invoke("Gast", "Lokal", rufname = null, isLocal = true) }
         coVerify(exactly = 0) { syncPlayersUseCase.invoke() }
         coVerify(exactly = 0) { syncService.triggerSync(any()) }
+    }
+
+    @Test
+    fun `updatePlayer delegates to UpdatePlayerUseCase and invokes onSuccess`() = runTest {
+        val p1 = Player(1L, "Alt", "Max", isLocal = false, remoteId = 11L)
+        val tournament = Tournament(1L, GameMode.BLITZ_3_2, LocalDate.now(), 1, listOf(p1))
+        val updatePlayerUseCase = mockk<UpdatePlayerUseCase>()
+        coEvery { repository.observeTournament(1L) } returns flowOf(tournament)
+        coEvery { updatePlayerUseCase.invoke(1L, "Maximilian", "Neu", "Max") } returns p1.copy(vorname = "Maximilian", name = "Neu", rufname = "Max", dirty = false)
+
+        val viewModel = CrosstableViewModel(
+            repository = repository,
+            setGameResultUseCase = setGameResultUseCase,
+            createTournamentRankingsUseCase = createTournamentRankingsUseCase,
+            calculatePlayerPointsUseCase = calculatePlayerPointsUseCase,
+            tournamentId = 1L,
+            updatePlayerUseCase = updatePlayerUseCase
+        )
+        viewModel.uiState.first { it.tournament != null }
+
+        var succeeded = false
+        viewModel.updatePlayer(
+            playerId = 1L,
+            vorname = "Maximilian",
+            name = "Neu",
+            rufname = "Max",
+            onSuccess = { succeeded = true }
+        )
+        advanceUntilIdle()
+
+        assertTrue(succeeded)
+        coVerify { updatePlayerUseCase.invoke(1L, "Maximilian", "Neu", "Max") }
     }
 }

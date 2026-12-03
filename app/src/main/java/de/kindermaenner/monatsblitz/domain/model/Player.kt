@@ -9,7 +9,8 @@ data class Player(
     val rufname: String? = null,
     val dirty: Boolean = false,
     val isLocal: Boolean = false,
-    val lastParticipated: String? = null
+    val lastParticipated: String? = null,
+    val remoteId: Long? = null
 ) {
     val fullName: String
         get() = "$vorname $name"

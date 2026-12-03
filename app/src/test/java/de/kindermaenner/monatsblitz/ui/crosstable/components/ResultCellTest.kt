@@ -1,16 +1,19 @@
 package de.kindermaenner.monatsblitz.ui.crosstable.components
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import de.kindermaenner.monatsblitz.domain.model.GameResult
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class ResultCellTest {
@@ -140,5 +143,47 @@ class ResultCellTest {
         composeTestRule.onNodeWithText("✕").assertExists()
         assertEquals(0, composeTestRule.onAllNodes(hasClickAction()).fetchSemanticsNodes().size)
         composeTestRule.onNodeWithText("Ergebnis eintragen (R1)").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun `landscape picker renders all regular and forfeit result buttons at full height without squishing`() {
+        var selectedResult: GameResult? = null
+
+        composeTestRule.setContent {
+            ResultCell(
+                params = ResultCellParams(
+                    value = GameResult.Win.displayName,
+                    enabled = true,
+                    player1Name = "Freddy",
+                    player2Name = "Kuno",
+                    round = 1
+                ),
+                onResultSelected = { selectedResult = it }
+            )
+        }
+
+        composeTestRule.onNode(hasClickAction()).performClick()
+
+        val winNode = composeTestRule.onNodeWithText("Sieg")
+        val drawNode = composeTestRule.onNodeWithText("Remis")
+        val lossNode = composeTestRule.onNodeWithText("Niederlage")
+        val forfeitWinNode = composeTestRule.onNodeWithText("kl. Sieg")
+        val forfeitDrawNode = composeTestRule.onNodeWithText("kl. Remis")
+        val forfeitLossNode = composeTestRule.onNodeWithText("kl. Niederlage")
+        val resetNode = composeTestRule.onNodeWithText("Ergebnis zurücksetzen / löschen")
+        val cancelNode = composeTestRule.onNodeWithText("Abbrechen")
+
+        listOf(winNode, drawNode, lossNode, forfeitWinNode, forfeitDrawNode, forfeitLossNode, resetNode, cancelNode)
+            .forEach { it.assertIsDisplayed() }
+
+        val forfeitButtonBounds = forfeitLossNode.fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Forfeit button text must not be vertically squished in landscape (height=${forfeitButtonBounds.height})",
+            forfeitButtonBounds.height >= 10f
+        )
+
+        forfeitLossNode.performClick()
+        assertEquals(GameResult.ForfeitLoss, selectedResult)
     }
 }

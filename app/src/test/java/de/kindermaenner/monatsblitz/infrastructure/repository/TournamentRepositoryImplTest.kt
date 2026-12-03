@@ -2104,4 +2104,49 @@ class TournamentRepositoryImplTest {
         coEvery { api.getTournament(77) } throws java.io.IOException("Offline")
         assertEquals(20L, repoWithApi.getActiveOpenTournamentId())
     }
+
+    @Test
+    fun `standaloneOfflineMode prevents all remote API interactions in TournamentRepositoryImpl`() = runTest {
+        val api = mockk<de.kindermaenner.monatsblitz.infrastructure.api.MonatsblitzApi>(relaxed = true)
+        val playerDaoMock = mockk<de.kindermaenner.monatsblitz.infrastructure.persistence.room.dao.PlayerDao>(relaxed = true)
+        val settingsRepo = mockk<de.kindermaenner.monatsblitz.domain.repository.SettingsRepository>()
+        io.mockk.every { settingsRepo.standaloneOfflineMode } returns flowOf(true)
+
+        val offlineRepo = TournamentRepositoryImpl(
+            tournamentDao = tournamentDao,
+            tournamentPlayerDao = tournamentPlayerDao,
+            gameDao = gameDao,
+            database = database,
+            tournamentStorage = tournamentStorage,
+            playerDao = playerDaoMock,
+            monatsblitzApi = api,
+            settingsRepository = settingsRepo
+        )
+
+        val syncedTournament = TournamentEntity(id = 1L, mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 1, remoteId = 100L, isLocalOnly = false)
+        coEvery { tournamentDao.getTournament(1L) } returns TournamentWithDetails(syncedTournament, emptyList(), emptyList())
+        val localPlayer = de.kindermaenner.monatsblitz.infrastructure.persistence.room.entity.PlayerEntity(id = 5L, name = "Meier", vorname = "Max", remoteId = 500L, isLocal = true)
+        coEvery { playerDaoMock.getPlayerById(5L) } returns localPlayer
+        coEvery { gameDao.getGamesForTournament(1L) } returns emptyList()
+        coEvery { tournamentDao.observeTournaments() } returns flowOf(emptyList())
+        coEvery { tournamentStorage.getTournamentState() } returns flowOf(
+            de.kindermaenner.monatsblitz.infrastructure.TournamentState(tournamentId = 1L, finalized = false)
+        )
+
+        offlineRepo.syncDirtyTournaments()
+        offlineRepo.syncDirtyGames()
+        offlineRepo.withdrawPlayer(1L, 5L, de.kindermaenner.monatsblitz.domain.model.PlayerWithdrawRule.REGULAR_LOSS)
+        offlineRepo.addPlayerToTournament(1L, 5L)
+        org.junit.Assert.assertNull(offlineRepo.getRemoteOpenTournament())
+        assertEquals(1L, offlineRepo.getActiveOpenTournamentId())
+        assertEquals(emptyList<String>(), offlineRepo.getRecentTournamentModes())
+
+        coVerify(exactly = 0) { playerDaoMock.promoteLocalPlayer(any()) }
+        coVerify(exactly = 0) { api.createTournament(any()) }
+        coVerify(exactly = 0) { api.createGames(any()) }
+        coVerify(exactly = 0) { api.withdrawPlayer(any()) }
+        coVerify(exactly = 0) { api.addTournamentPlayer(any()) }
+        coVerify(exactly = 0) { api.getTournaments() }
+        coVerify(exactly = 0) { api.getTournament(any()) }
+    }
 }

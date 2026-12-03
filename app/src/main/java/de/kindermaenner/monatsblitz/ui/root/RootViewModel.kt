@@ -32,7 +32,8 @@ class RootViewModel(
             }
 
             val isServer = runCatching { settingsRepository.isServerConfigured() }.getOrDefault(true)
-            if (isServer) {
+            val isStandaloneOffline = runCatching { settingsRepository.standaloneOfflineMode.first() }.getOrDefault(false)
+            if (isServer && !isStandaloneOffline) {
                 safeSyncPlayers()
                 val adoptedId = tryAdoptRemoteOpenTournament()
                 if (adoptedId != null) {

@@ -45,6 +45,9 @@ class AppSettingsStorage(private val dataStore: DataStore<Preferences>) : Settin
     @Volatile
     private var cachedMaintenanceApiKey: String? = null
 
+    @Volatile
+    private var cachedStandaloneOfflineMode: Boolean? = null
+
     override val showDetailedSyncIndicators: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[showDetailedSyncIndicatorsKey] ?: true
     }
@@ -112,7 +115,9 @@ class AppSettingsStorage(private val dataStore: DataStore<Preferences>) : Settin
     }
 
     override val standaloneOfflineMode: Flow<Boolean> = dataStore.data.map { preferences ->
-        preferences[standaloneOfflineModeKey] ?: false
+        val enabled = preferences[standaloneOfflineModeKey] ?: false
+        cachedStandaloneOfflineMode = enabled
+        enabled
     }
 
     override suspend fun setShowDetailedSyncIndicators(enabled: Boolean) {
@@ -197,6 +202,7 @@ class AppSettingsStorage(private val dataStore: DataStore<Preferences>) : Settin
     }
 
     override suspend fun setStandaloneOfflineMode(enabled: Boolean) {
+        cachedStandaloneOfflineMode = enabled
         dataStore.edit { preferences ->
             preferences[standaloneOfflineModeKey] = enabled
         }
@@ -253,6 +259,15 @@ class AppSettingsStorage(private val dataStore: DataStore<Preferences>) : Settin
             val key = dataStore.data.first()[apiKeyKey].orEmpty()
             cachedApiKey = key
             key
+        }
+    }
+
+    fun isStandaloneOfflineModeSync(): Boolean {
+        cachedStandaloneOfflineMode?.let { return it }
+        return runBlocking {
+            val enabled = dataStore.data.first()[standaloneOfflineModeKey] ?: false
+            cachedStandaloneOfflineMode = enabled
+            enabled
         }
     }
 }

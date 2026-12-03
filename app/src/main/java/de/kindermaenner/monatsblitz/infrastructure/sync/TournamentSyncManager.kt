@@ -2,6 +2,7 @@ package de.kindermaenner.monatsblitz.infrastructure.sync
 
 import android.util.Log
 import de.kindermaenner.monatsblitz.domain.model.SyncStatus
+import de.kindermaenner.monatsblitz.domain.repository.SettingsRepository
 import de.kindermaenner.monatsblitz.domain.sync.TournamentSyncService
 import de.kindermaenner.monatsblitz.domain.usecase.SyncGameResultsUseCase
 import de.kindermaenner.monatsblitz.domain.usecase.SyncPlayersUseCase
@@ -32,7 +33,8 @@ class TournamentSyncManager(
     private val syncTournamentUseCase: SyncTournamentUseCase,
     private val syncGameResultsUseCase: SyncGameResultsUseCase,
     private val syncPlayersUseCase: SyncPlayersUseCase,
-    private val syncScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val syncScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val settingsRepository: SettingsRepository? = null
 ) : TournamentSyncService {
 
     companion object {
@@ -53,9 +55,17 @@ class TournamentSyncManager(
         }.join()
     }
 
+    private suspend fun isStandaloneOffline(): Boolean =
+        runCatching { settingsRepository?.standaloneOfflineMode?.first() }.getOrNull() == true
+
     private suspend fun checkInitialStatusInternal(tournamentId: Long) {
         if (isFinalizedInStorage()) {
             _syncStatus.value = SyncStatus.FINALIZED
+            return
+        }
+
+        if (isStandaloneOffline()) {
+            _syncStatus.value = SyncStatus.SYNCED
             return
         }
 
@@ -85,6 +95,11 @@ class TournamentSyncManager(
 
     private suspend fun triggerSyncInternal(tournamentId: Long) {
         if (_syncStatus.value == SyncStatus.FINALIZED) return
+
+        if (isStandaloneOffline()) {
+            _syncStatus.value = SyncStatus.SYNCED
+            return
+        }
 
         val tournament = tournamentDao.getTournament(tournamentId)
         if (tournament?.tournament?.isLocalOnly == true) {

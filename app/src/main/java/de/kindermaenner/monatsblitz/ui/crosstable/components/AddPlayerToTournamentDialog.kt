@@ -68,7 +68,7 @@ fun AddPlayerToTournamentDialog(
     var vorname by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var rufname by remember { mutableStateOf("") }
-    var isLocalPlayer by remember { mutableStateOf(false) }
+    var isLocalPlayer by remember(isTournamentLocalOnly) { mutableStateOf(isTournamentLocalOnly) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
 
@@ -176,7 +176,7 @@ fun AddPlayerToTournamentDialog(
                             vorname.trim(),
                             name.trim(),
                             rufname.trim().takeIf { it.isNotBlank() },
-                            isLocalPlayer,
+                            isLocalPlayer || isTournamentLocalOnly,
                             {
                                 isSubmitting = false
                                 onDismiss()

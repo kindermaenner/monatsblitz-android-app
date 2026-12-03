@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -61,9 +62,19 @@ class CrosstableViewModel(
         null
     )
 
+    private data class CrosstableSettings(
+        val showDetailedSyncIndicators: Boolean,
+        val useShortNames: Boolean,
+        val preferRufname: Boolean,
+        val isStandaloneOffline: Boolean,
+        val isServerConfigured: Boolean
+    )
+
     init {
         viewModelScope.launch {
-            tournamentSyncService?.checkInitialStatus(tournamentId)
+            if (!isStandaloneOfflineOrUnconfigured()) {
+                tournamentSyncService?.checkInitialStatus(tournamentId)
+            }
         }
     }
     
@@ -73,9 +84,17 @@ class CrosstableViewModel(
     private val settingsFlow = combine(
         settingsRepository?.showDetailedSyncIndicators ?: flowOf(true),
         settingsRepository?.useShortPlayerNames ?: flowOf(true),
-        settingsRepository?.preferRufnameAsShortName ?: flowOf(true)
-    ) { showDetailed, useShort, preferRufname ->
-        Triple(showDetailed, useShort, preferRufname)
+        settingsRepository?.preferRufnameAsShortName ?: flowOf(true),
+        settingsRepository?.standaloneOfflineMode ?: flowOf(false),
+        settingsRepository?.isServerConfigured ?: flowOf(true)
+    ) { showDetailed, useShort, preferRufname, isStandaloneOffline, isServerConfigured ->
+        CrosstableSettings(
+            showDetailedSyncIndicators = showDetailed,
+            useShortNames = useShort,
+            preferRufname = preferRufname,
+            isStandaloneOffline = isStandaloneOffline,
+            isServerConfigured = isServerConfigured
+        )
     }
     
     val uiState =
@@ -85,7 +104,11 @@ class CrosstableViewModel(
             tournamentSyncService?.syncStatus ?: flowOf(SyncStatus.SYNCED),
             settingsFlow,
             playerRepository?.observePlayers() ?: flowOf(emptyList())
-        ) { rawTournament, leg, syncStatus, (showDetailedSyncIndicators, useShortNames, preferRufname), allPlayers ->
+        ) { rawTournament, leg, syncStatus, settings, allPlayers ->
+            val isEffectivelyLocal = rawTournament?.isLocalOnly == true || settings.isStandaloneOffline || !settings.isServerConfigured
+            val showDetailedSyncIndicators = settings.showDetailedSyncIndicators && !isEffectivelyLocal
+            val useShortNames = settings.useShortNames
+            val preferRufname = settings.preferRufname
             val tournament = rawTournament?.let { t ->
                 val playerDisplayNames = t.players.associate { player ->
                     player.id to PlayerNameFormatter.formatDisplayName(
@@ -153,6 +176,8 @@ class CrosstableViewModel(
                 isLoading = false,
                 syncStatus = syncStatus,
                 showDetailedSyncIndicators = showDetailedSyncIndicators,
+                isStandaloneOffline = settings.isStandaloneOffline,
+                isServerConfigured = settings.isServerConfigured,
                 availablePlayers = availablePlayers
             )
         }
@@ -216,13 +241,27 @@ class CrosstableViewModel(
         }
     }
 
+    private suspend fun isStandaloneOfflineOrUnconfigured(): Boolean {
+        val settings = settingsRepository ?: return false
+        val isStandaloneOffline = runCatching { settings.standaloneOfflineMode.first() }.getOrDefault(false)
+        if (isStandaloneOffline) return true
+        val isServerConfigured = runCatching { settings.isServerConfigured.first() }.getOrDefault(true)
+        return !isServerConfigured
+    }
+
+    private suspend fun isOfflineOrLocal(tournament: Tournament): Boolean {
+        return tournament.isLocalOnly || isStandaloneOfflineOrUnconfigured()
+    }
+
     fun setResult(rowIndex: Int, columnIndex: Int, round: Int, result: GameResult) {
         val tournament = uiState.value.tournament ?: return
         if (uiState.value.syncStatus == SyncStatus.FINALIZED) return
         viewModelScope.launch {
             Log.i("CrosstableViewModel", "setGameResultUseCase: tournament=${tournament.id}, rowIndex=$rowIndex, columnIndex=$columnIndex, round=$round, result=$result")
             setGameResultUseCase(tournament.id, tournament.playerIds[rowIndex], tournament.playerIds[columnIndex], round, result)
-            tournamentSyncService?.triggerSync(tournament.id)
+            if (!isOfflineOrLocal(tournament)) {
+                tournamentSyncService?.triggerSync(tournament.id)
+            }
         }
     }
 
@@ -232,7 +271,9 @@ class CrosstableViewModel(
         viewModelScope.launch {
             Log.i("CrosstableViewModel", "withdrawPlayer: tournament=${tournament.id}, playerId=$playerId, rule=$rule")
             repository.withdrawPlayer(tournament.id, playerId, rule)
-            tournamentSyncService?.triggerSync(tournament.id)
+            if (!isOfflineOrLocal(tournament)) {
+                tournamentSyncService?.triggerSync(tournament.id)
+            }
         }
     }
 
@@ -240,12 +281,15 @@ class CrosstableViewModel(
         val tournament = uiState.value.tournament ?: return
         if (uiState.value.syncStatus == SyncStatus.FINALIZED) return
         viewModelScope.launch {
-            Log.i("CrosstableViewModel", "addExistingPlayer: tournament=${tournament.id}, playerId=$playerId")
-            if (!tournament.isLocalOnly) {
+            val offlineOrLocal = isOfflineOrLocal(tournament)
+            Log.i("CrosstableViewModel", "addExistingPlayer: tournament=${tournament.id}, playerId=$playerId, offlineOrLocal=$offlineOrLocal")
+            if (!offlineOrLocal) {
                 runCatching { syncPlayersUseCase?.invoke() }
             }
             repository.addPlayerToTournament(tournament.id, playerId)
-            tournamentSyncService?.triggerSync(tournament.id)
+            if (!offlineOrLocal) {
+                tournamentSyncService?.triggerSync(tournament.id)
+            }
         }
     }
 
@@ -265,13 +309,17 @@ class CrosstableViewModel(
         }
         viewModelScope.launch {
             try {
-                Log.i("CrosstableViewModel", "addNewPlayer: tournament=${tournament.id}, vorname=$vorname, name=$name, rufname=$rufname, isLocal=$isLocal")
-                val createdPlayer = addPlayer(vorname, name, rufname = rufname, isLocal = isLocal)
-                if (!isLocal) {
+                val offlineOrLocal = isOfflineOrLocal(tournament)
+                val effectiveIsLocal = isLocal || offlineOrLocal
+                Log.i("CrosstableViewModel", "addNewPlayer: tournament=${tournament.id}, vorname=$vorname, name=$name, rufname=$rufname, isLocal=$effectiveIsLocal")
+                val createdPlayer = addPlayer(vorname, name, rufname = rufname, isLocal = effectiveIsLocal)
+                if (!effectiveIsLocal) {
                     runCatching { syncPlayersUseCase?.invoke() }
                 }
                 repository.addPlayerToTournament(tournament.id, createdPlayer.id)
-                tournamentSyncService?.triggerSync(tournament.id)
+                if (!offlineOrLocal) {
+                    tournamentSyncService?.triggerSync(tournament.id)
+                }
                 onSuccess()
             } catch (e: Exception) {
                 onError(e.message ?: "Fehler beim Anlegen des Spielers")
@@ -289,6 +337,7 @@ class CrosstableViewModel(
             return
         }
         viewModelScope.launch {
+            if (isOfflineOrLocal(tournament)) return@launch
             tournamentSyncService?.triggerSync(tournament.id)
             val newStatus = tournamentSyncService?.syncStatus?.value
             val error = runCatching { tournamentSyncService?.lastSyncError?.value }.getOrNull()
@@ -325,7 +374,9 @@ class CrosstableViewModel(
                 _selectedLeg.value = 1
             }
             repository.updateTournamentRounds(tournament.id, rounds)
-            tournamentSyncService?.triggerSync(tournament.id)
+            if (!isOfflineOrLocal(tournament)) {
+                tournamentSyncService?.triggerSync(tournament.id)
+            }
         }
     }
 

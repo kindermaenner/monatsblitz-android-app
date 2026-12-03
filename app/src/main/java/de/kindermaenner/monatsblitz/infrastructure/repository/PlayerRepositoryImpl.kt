@@ -4,6 +4,7 @@ import android.util.Log
 import de.kindermaenner.monatsblitz.domain.model.NewPlayer
 import de.kindermaenner.monatsblitz.domain.model.Player
 import de.kindermaenner.monatsblitz.domain.repository.PlayerRepository
+import de.kindermaenner.monatsblitz.domain.repository.SettingsRepository
 import de.kindermaenner.monatsblitz.infrastructure.api.PlayerRemoteDataSource
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.toEntity
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.toNewPlayerDto
@@ -11,11 +12,13 @@ import de.kindermaenner.monatsblitz.infrastructure.persistence.room.dao.PlayerDa
 import de.kindermaenner.monatsblitz.infrastructure.persistence.room.mapper.toDomain
 import de.kindermaenner.monatsblitz.infrastructure.persistence.room.mapper.toEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 class PlayerRepositoryImpl(
     private val playerDao: PlayerDao,
-    private val remoteDataSource: PlayerRemoteDataSource? = null
+    private val remoteDataSource: PlayerRemoteDataSource? = null,
+    private val settingsRepository: SettingsRepository? = null
 ) : PlayerRepository {
 
     companion object {
@@ -51,6 +54,10 @@ class PlayerRepositoryImpl(
     }
 
     override suspend fun syncPlayers() {
+        if (runCatching { settingsRepository?.standaloneOfflineMode?.first() }.getOrNull() == true) {
+            Log.i(TAG, "syncPlayers: skipped in standalone offline mode")
+            return
+        }
         val remote = remoteDataSource
             ?: throw IllegalStateException("PlayerRemoteDataSource ist nicht konfiguriert")
 

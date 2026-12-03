@@ -151,7 +151,9 @@ class TournamentSetupViewModel(
 
         if (syncModesUseCase != null) {
             viewModelScope.launch {
-                runCatching { syncModesUseCase() }
+                if (isServerEffectivelyActive()) {
+                    runCatching { syncModesUseCase() }
+                }
             }
         }
 
@@ -407,12 +409,13 @@ class TournamentSetupViewModel(
                 )
             }
             try {
+                val effectiveLocalOnly = state.isLocalOnly || state.isStandaloneOffline || !state.isServerConfigured
                 val tournament = createTournamentUseCase.invoke(
                     players = players,
                     mode = mode,
                     date = state.selectedDate,
                     rounds = if (state.doubleRound) 2 else 1,
-                    isLocalOnly = state.isLocalOnly,
+                    isLocalOnly = effectiveLocalOnly,
                     countsForRanking = state.countsForRanking,
                     label = state.tournamentLabel.trim()
                 )
@@ -443,7 +446,7 @@ class TournamentSetupViewModel(
         val rufname = state.newPlayerRufname.trim().takeIf { it.isNotBlank() }
         if (vorname.isBlank() || name.isBlank()) return
 
-        val isLocalPlayer = state.newPlayerIsLocal || state.isLocalOnly || !state.isServerConfigured
+        val isLocalPlayer = state.newPlayerIsLocal || state.isLocalOnly || state.isStandaloneOffline || !state.isServerConfigured
 
         viewModelScope.launch {
             try {
@@ -532,11 +535,21 @@ class TournamentSetupViewModel(
         }
     }
 
+    private suspend fun isServerEffectivelyActive(): Boolean {
+        val settings = settingsRepository
+            ?: return _uiState.value.isServerConfigured && !_uiState.value.isStandaloneOffline
+        val serverConfigured = runCatching { settings.isServerConfigured.first() }.getOrDefault(true)
+        val offline = runCatching { settings.standaloneOfflineMode.first() }.getOrDefault(false)
+        return serverConfigured && !offline
+    }
+
     fun syncPlayers() {
         val syncUseCase = syncPlayersUseCase ?: return
         if (_uiState.value.isSyncingPlayers) return
+        if (_uiState.value.isStandaloneOffline || !_uiState.value.isServerConfigured) return
 
         viewModelScope.launch {
+            if (!isServerEffectivelyActive()) return@launch
             _uiState.update { it.copy(isSyncingPlayers = true) }
             try {
                 runCatching { syncUseCase() }
@@ -552,9 +565,7 @@ class TournamentSetupViewModel(
             _uiState.update { it.copy(isCheckingForOpenTournament = false) }
             return
         }
-        val isServerConfigured = _uiState.value.isServerConfigured
-        val isOffline = _uiState.value.isStandaloneOffline
-        if (!isServerConfigured || isOffline) {
+        if (!isServerEffectivelyActive()) {
             _uiState.update { it.copy(isCheckingForOpenTournament = false) }
             return
         }
@@ -601,7 +612,9 @@ class TournamentSetupViewModel(
     fun adoptRemoteTournament() {
         val info = _uiState.value.remoteOpenTournament ?: return
         val repo = tournamentRepository ?: return
+        if (_uiState.value.isStandaloneOffline || !_uiState.value.isServerConfigured) return
         viewModelScope.launch {
+            if (!isServerEffectivelyActive()) return@launch
             _uiState.update {
                 it.copy(
                     isLoading = true,

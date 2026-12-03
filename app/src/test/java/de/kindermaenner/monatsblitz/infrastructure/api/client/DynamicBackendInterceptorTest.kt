@@ -132,4 +132,40 @@ class DynamicBackendInterceptorTest {
 
         interceptor.intercept(chain)
     }
+
+    @Test
+    fun `blocks request in standalone offline mode without reading credentials or proceeding`() {
+        var serverUrlRead = false
+        var apiKeyRead = false
+        val interceptor = DynamicBackendInterceptor(
+            serverUrlProvider = {
+                serverUrlRead = true
+                "https://sg-koenigslutter.de"
+            },
+            apiKeyProvider = {
+                apiKeyRead = true
+                "secret-key-123"
+            },
+            isOfflineModeProvider = { true }
+        )
+
+        val request = Request.Builder()
+            .url("https://dynamic.monatsblitz.invalid/wp-json/monatsblitz/v1/players")
+            .build()
+
+        val chain = mockk<Interceptor.Chain>()
+        every { chain.request() } returns request
+
+        var thrown: Throwable? = null
+        try {
+            interceptor.intercept(chain)
+        } catch (e: StandaloneOfflineModeException) {
+            thrown = e
+        }
+
+        org.junit.Assert.assertNotNull("Expected StandaloneOfflineModeException", thrown)
+        org.junit.Assert.assertFalse("serverUrlProvider must not be called in offline mode", serverUrlRead)
+        org.junit.Assert.assertFalse("apiKeyProvider must not be called in offline mode", apiKeyRead)
+        io.mockk.verify(exactly = 0) { chain.proceed(any()) }
+    }
 }

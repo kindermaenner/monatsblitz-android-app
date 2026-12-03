@@ -115,9 +115,11 @@ fun CrosstableScreen(
         handleBackNavigation()
     }
 
+    val isEffectivelyLocal = state.tournament?.isLocalOnly == true || state.isStandaloneOffline || !state.isServerConfigured
+
     CrosstableCancelDialog(
         show = showBackDialog,
-        isLocalOnly = state.tournament?.isLocalOnly == true,
+        isLocalOnly = isEffectivelyLocal,
         onConfirm = {
             showBackDialog = false
             onBackToSetup()
@@ -137,7 +139,7 @@ fun CrosstableScreen(
     AddPlayerToTournamentDialog(
         show = showAddPlayerDialog,
         availablePlayers = state.availablePlayers,
-        isTournamentLocalOnly = state.tournament?.isLocalOnly == true,
+        isTournamentLocalOnly = isEffectivelyLocal,
         onAddExistingPlayer = { player ->
             viewModel.addExistingPlayer(player.id)
             showAddPlayerDialog = false
@@ -190,6 +192,7 @@ fun CrosstableScreen(
         topBar = {
             CrosstableTopBar(
                 tournament = tournament,
+                isEffectivelyLocal = isEffectivelyLocal,
                 syncStatus = state.syncStatus,
                 onBackClick = handleBackNavigation,
                 onTriggerSync = { viewModel.triggerManualSync() },
@@ -326,6 +329,7 @@ private fun CrosstableCancelDialog(
 @Composable
 private fun CrosstableTopBar(
     tournament: Tournament?,
+    isEffectivelyLocal: Boolean,
     syncStatus: SyncStatus,
     onBackClick: () -> Unit,
     onTriggerSync: () -> Unit,
@@ -356,7 +360,7 @@ private fun CrosstableTopBar(
         actions = {
             var menuExpanded by remember { mutableStateOf(false) }
 
-            if (tournament?.isLocalOnly != true) {
+            if (!isEffectivelyLocal) {
                 SyncStatusAction(
                     syncStatus = syncStatus,
                     onTriggerSync = onTriggerSync,

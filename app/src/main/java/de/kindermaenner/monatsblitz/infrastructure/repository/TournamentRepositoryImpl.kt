@@ -8,6 +8,7 @@ import de.kindermaenner.monatsblitz.domain.model.NewTournament
 import de.kindermaenner.monatsblitz.domain.model.PlayerRankingEntry
 import de.kindermaenner.monatsblitz.domain.model.Tournament
 import de.kindermaenner.monatsblitz.domain.model.TournamentRankingItem
+import de.kindermaenner.monatsblitz.domain.repository.SettingsRepository
 import de.kindermaenner.monatsblitz.domain.repository.TournamentRepository
 import de.kindermaenner.monatsblitz.infrastructure.TournamentStorage
 import de.kindermaenner.monatsblitz.infrastructure.api.MonatsblitzApi
@@ -52,7 +53,11 @@ class TournamentRepositoryImpl(
     private val playerDao: PlayerDao? = null,
     private val monatsblitzApi: MonatsblitzApi? = null,
     private val createNewGamesUseCase: CreateNewGamesUseCase = CreateNewGamesUseCase(),
+    private val settingsRepository: SettingsRepository? = null
 ) : TournamentRepository {
+
+    private suspend fun isStandaloneOffline(): Boolean =
+        runCatching { settingsRepository?.standaloneOfflineMode?.first() }.getOrNull() == true
 
     override fun observeTournaments(): Flow<List<Tournament>> {
         return tournamentDao.observeTournaments()
@@ -217,7 +222,7 @@ class TournamentRepositoryImpl(
         val player = playerDao?.getPlayerById(playerId)
         val remoteTournamentId = tournament?.tournament?.remoteId
         val remotePlayerId = player?.remoteId
-        if (remoteTournamentId != null && remotePlayerId != null && monatsblitzApi != null) {
+        if (!isStandaloneOffline() && remoteTournamentId != null && remotePlayerId != null && monatsblitzApi != null) {
             try {
                 monatsblitzApi.withdrawPlayer(
                     WithdrawPlayerDto(
@@ -248,7 +253,8 @@ class TournamentRepositoryImpl(
         val playerEntity = resolvedPlayerDao.getPlayerById(playerId)
             ?: throw IllegalArgumentException("Spieler mit ID $playerId nicht gefunden")
 
-        if (!tournamentWithDetails.tournament.isLocalOnly && playerEntity.isLocal) {
+        val isOffline = isStandaloneOffline()
+        if (!tournamentWithDetails.tournament.isLocalOnly && !isOffline && playerEntity.isLocal) {
             resolvedPlayerDao.promoteLocalPlayer(playerId)
         }
 
@@ -269,8 +275,10 @@ class TournamentRepositoryImpl(
             }
         }
 
-        val updatedPlayerEntity = resolvedPlayerDao.getPlayerById(playerId) ?: playerEntity
-        notifyRemoteAddPlayer(tournamentWithDetails.tournament.remoteId, updatedPlayerEntity.remoteId)
+        if (!tournamentWithDetails.tournament.isLocalOnly && !isOffline) {
+            val updatedPlayerEntity = resolvedPlayerDao.getPlayerById(playerId) ?: playerEntity
+            notifyRemoteAddPlayer(tournamentWithDetails.tournament.remoteId, updatedPlayerEntity.remoteId)
+        }
     }
 
     private fun isPastForfeitDraw(playerId: Long, games: List<GameEntity>): Boolean {
@@ -444,7 +452,7 @@ class TournamentRepositoryImpl(
     }
 
     private suspend fun syncTournamentRoundsUpdate(isLocalOnly: Boolean, remoteId: Long?) {
-        if (!isLocalOnly && remoteId == null && monatsblitzApi != null) {
+        if (!isLocalOnly && !isStandaloneOffline() && remoteId == null && monatsblitzApi != null) {
             try {
                 syncDirtyTournaments()
             } catch (e: Exception) {
@@ -454,11 +462,19 @@ class TournamentRepositoryImpl(
     }
 
     override suspend fun syncDirtyTournaments() {
+        if (isStandaloneOffline()) {
+            Log.i(TAG, "syncDirtyTournaments: skipped in standalone offline mode")
+            return
+        }
         val api = requireApi()
 
         val dirtyTournaments = tournamentDao.getDirtyTournaments()
         Log.i(TAG, "syncDirtyTournaments: found ${dirtyTournaments.size} dirty tournaments")
         dirtyTournaments.forEach {
+            if (it.tournament.isLocalOnly) {
+                tournamentDao.markTournamentAsClean(it.tournament.id)
+                return@forEach
+            }
             if (it.tournament.remoteId != null) {
                 Log.i(TAG, "syncDirtyTournaments: Tournament ${it.tournament.id} already has remoteId=${it.tournament.remoteId}; skipping POST /tournament")
                 tournamentDao.markTournamentAsClean(it.tournament.id)
@@ -504,6 +520,10 @@ class TournamentRepositoryImpl(
     }
 
     override suspend fun syncDirtyGames() {
+        if (isStandaloneOffline()) {
+            Log.i(TAG, "syncDirtyGames: skipped in standalone offline mode")
+            return
+        }
         val api = requireApi()
 
         val gamesByTournament = gameDao.getGamesForSync()
@@ -539,6 +559,7 @@ class TournamentRepositoryImpl(
     }
 
     override suspend fun submitResultsAndFinalize(tournamentId: Long) {
+        check(!isStandaloneOffline()) { "Finalisierung auf dem Server im dauerhaften Offline-Modus nicht verfügbar" }
         val api = requireApi()
         val resolvedPlayerDao = requirePlayerDao()
 
@@ -602,6 +623,10 @@ class TournamentRepositoryImpl(
             return null
         }
 
+        if (isStandaloneOffline()) {
+            return state.tournamentId
+        }
+
         val api = monatsblitzApi ?: return state.tournamentId
         val isRemoteFinalized = try {
             val tournament = tournamentDao.getTournament(state.tournamentId)
@@ -620,6 +645,9 @@ class TournamentRepositoryImpl(
     }
 
     override suspend fun getRemoteOpenTournament(): RemoteOpenTournamentInfo? {
+        if (isStandaloneOffline()) {
+            return null
+        }
         val api = monatsblitzApi ?: return null
         return try {
             val remoteList = api.getTournaments()
@@ -659,6 +687,7 @@ class TournamentRepositoryImpl(
     }
 
     override suspend fun adoptRemoteTournament(remoteTournamentId: Int): Long {
+        check(!isStandaloneOffline()) { "Übernahme von Server-Turnieren im dauerhaften Offline-Modus nicht verfügbar" }
         val api = requireApi()
         val resolvedPlayerDao = requirePlayerDao()
 
@@ -898,7 +927,7 @@ class TournamentRepositoryImpl(
 
     override suspend fun getRecentTournamentModes(): List<String> {
         val api = monatsblitzApi
-        if (api != null) {
+        if (!isStandaloneOffline() && api != null) {
             try {
                 val remoteTournaments = api.getTournaments()
                 if (remoteTournaments.isNotEmpty()) {

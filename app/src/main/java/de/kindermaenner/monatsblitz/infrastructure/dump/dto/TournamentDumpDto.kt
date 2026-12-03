@@ -26,7 +26,8 @@ data class DumpPlayerDto(
     val rufname: String?,
     val hasLeft: Boolean,
     val points: Double?,
-    val rank: Int?
+    val rank: Int?,
+    val isLocal: Boolean = false
 )
 
 @Serializable

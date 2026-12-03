@@ -119,4 +119,22 @@ class NetworkSyncObserverTest {
         throwingObserver.start()
         throwingObserver.stop()
     }
+
+    @Test
+    fun `onNetworkAvailable skips checkInitialStatus when standaloneOfflineMode is enabled`() = runTest {
+        val settingsRepo = mockk<de.kindermaenner.monatsblitz.domain.repository.SettingsRepository>()
+        io.mockk.every { settingsRepo.standaloneOfflineMode } returns flowOf(true)
+        coEvery { tournamentStorage.getTournamentState() } returns flowOf(TournamentState(tournamentId = 42L, finalized = false))
+
+        val observer = NetworkSyncObserver(
+            connectivityManager = connectivityManager,
+            tournamentStorage = tournamentStorage,
+            tournamentSyncService = tournamentSyncService,
+            settingsRepository = settingsRepo
+        )
+
+        observer.onNetworkAvailable().join()
+
+        coVerify(exactly = 0) { tournamentSyncService.checkInitialStatus(any()) }
+    }
 }

@@ -495,4 +495,28 @@ class TournamentSyncManagerTest {
         assertEquals(SyncStatus.FAILED, syncManager.syncStatus.value)
         assertEquals("Einige Spielergebnisse konnten nicht synchronisiert werden.", syncManager.lastSyncError.value)
     }
+
+    @Test
+    fun `checkInitialStatus and triggerSync skip all sync steps when standaloneOfflineMode is enabled`() = runTest {
+        val settingsRepo = mockk<de.kindermaenner.monatsblitz.domain.repository.SettingsRepository>()
+        every { settingsRepo.standaloneOfflineMode } returns flowOf(true)
+        val offlineSyncManager = TournamentSyncManager(
+            tournamentStorage = tournamentStorage,
+            tournamentDao = tournamentDao,
+            gameDao = gameDao,
+            syncTournamentUseCase = syncTournamentUseCase,
+            syncGameResultsUseCase = syncGameResultsUseCase,
+            syncPlayersUseCase = syncPlayersUseCase,
+            settingsRepository = settingsRepo
+        )
+        coEvery { tournamentStorage.getTournamentState() } returns flowOf(TournamentState(tournamentId = 1L, finalized = false))
+
+        offlineSyncManager.checkInitialStatus(1L)
+        offlineSyncManager.triggerSync(1L)
+
+        assertEquals(SyncStatus.SYNCED, offlineSyncManager.syncStatus.value)
+        coVerify(exactly = 0) { syncPlayersUseCase() }
+        coVerify(exactly = 0) { syncTournamentUseCase() }
+        coVerify(exactly = 0) { syncGameResultsUseCase() }
+    }
 }

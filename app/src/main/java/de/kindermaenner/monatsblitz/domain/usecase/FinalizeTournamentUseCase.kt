@@ -1,6 +1,8 @@
 package de.kindermaenner.monatsblitz.domain.usecase
 
+import de.kindermaenner.monatsblitz.domain.repository.SettingsRepository
 import de.kindermaenner.monatsblitz.domain.repository.TournamentRepository
+import kotlinx.coroutines.flow.first
 
 class FinalizeTournamentUseCase(
     private val tournamentRepository: TournamentRepository,
@@ -8,7 +10,8 @@ class FinalizeTournamentUseCase(
     private val syncGameResultsUseCase: SyncGameResultsUseCase? = null,
     private val syncPlayersUseCase: SyncPlayersUseCase? = null,
     private val createTournamentRankingsUseCase: CreateTournamentRankingsUseCase = CreateTournamentRankingsUseCase(tournamentRepository),
-    private val createTournamentDumpUseCase: CreateTournamentDumpUseCase? = null
+    private val createTournamentDumpUseCase: CreateTournamentDumpUseCase? = null,
+    private val settingsRepository: SettingsRepository? = null
 ) {
     suspend operator fun invoke(tournamentId: Long) {
         val tournament = tournamentRepository.getTournamentById(tournamentId)
@@ -17,7 +20,8 @@ class FinalizeTournamentUseCase(
         // 0. Sicherheits-Netz: Lokalen Turnier-Dump vor Finalisierung sichern
         createTournamentDumpUseCase?.invoke(tournamentId)
 
-        if (tournament.isLocalOnly) {
+        val isStandaloneOffline = runCatching { settingsRepository?.standaloneOfflineMode?.first() }.getOrNull() == true
+        if (tournament.isLocalOnly || isStandaloneOffline) {
             createTournamentRankingsUseCase(tournament)
             tournamentRepository.finalizeLocalTournament(tournamentId)
             return

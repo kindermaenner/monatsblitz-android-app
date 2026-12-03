@@ -640,4 +640,67 @@ class CrosstableScreenTest {
 
         composeTestRule.onNodeWithText("Bereits synchronisiert").assertExists()
     }
+
+    @Test
+    fun crosstableScreen_localOnlyTournament_addNewPlayerViaDialog_createsLocalPlayerAndNeverSyncs() {
+        val p1 = Player(1, "Meier", "Alice", isLocal = true)
+        val localTournament = Tournament(
+            id = 42,
+            mode = GameMode.BLITZ_3_2,
+            date = LocalDate.now(),
+            rounds = 1,
+            players = listOf(p1),
+            isLocalOnly = true
+        )
+        val playerRepo = mockk<de.kindermaenner.monatsblitz.domain.repository.PlayerRepository>()
+        val addPlayerUseCase = mockk<de.kindermaenner.monatsblitz.domain.usecase.AddPlayerUseCase>()
+        val syncPlayersUseCase = mockk<de.kindermaenner.monatsblitz.domain.usecase.SyncPlayersUseCase>(relaxed = true)
+        val syncService = mockk<TournamentSyncService>(relaxed = true)
+        every { syncService.syncStatus } returns kotlinx.coroutines.flow.MutableStateFlow(SyncStatus.SYNCED)
+        val createdPlayer = Player(99L, "Lokal", "Charlie", isLocal = true)
+
+        coEvery { repository.observeTournament(42) } returns flowOf(localTournament)
+        coEvery { playerRepo.observePlayers() } returns flowOf(listOf(p1))
+        coEvery { addPlayerUseCase.invoke("Charlie", "Lokal", rufname = null, isLocal = true) } returns createdPlayer
+        coEvery { repository.addPlayerToTournament(42L, 99L) } returns Unit
+
+        val viewModel = CrosstableViewModel(
+            repository = repository,
+            setGameResultUseCase = setGameResultUseCase,
+            createTournamentRankingsUseCase = createTournamentRankingsUseCase,
+            calculatePlayerPointsUseCase = de.kindermaenner.monatsblitz.domain.usecase.CalculatePlayerPointsUseCase(),
+            tournamentId = 42L,
+            tournamentSyncService = syncService,
+            playerRepository = playerRepo,
+            addPlayerUseCase = addPlayerUseCase,
+            syncPlayersUseCase = syncPlayersUseCase
+        )
+
+        composeTestRule.setContent {
+            CrosstableScreen(
+                viewModel = viewModel,
+                onNavigateToRanking = {}
+            ) {}
+        }
+
+        // Sync icon must be hidden in local-only tournament
+        composeTestRule.onNodeWithContentDescription("Alles synchronisiert").assertDoesNotExist()
+
+        composeTestRule.onNodeWithContentDescription("Weitere Optionen").performClick()
+        composeTestRule.onNodeWithTag("crosstable_add_player_menu_item").performClick()
+        // Available players is empty -> opens directly in NEW tab (and checkbox is hidden)
+        composeTestRule.onNodeWithText("Nur lokal (nicht mit Server synchronisieren)").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("new_player_vorname_input").performTextInput("Charlie")
+        composeTestRule.onNodeWithTag("new_player_name_input").performTextInput("Lokal")
+        composeTestRule.onNodeWithTag("submit_new_player_button").performClick()
+        composeTestRule.waitForIdle()
+
+        coVerify(exactly = 1) {
+            addPlayerUseCase.invoke("Charlie", "Lokal", rufname = null, isLocal = true)
+            repository.addPlayerToTournament(42L, 99L)
+        }
+        coVerify(exactly = 0) { syncPlayersUseCase.invoke() }
+        coVerify(exactly = 0) { syncService.triggerSync(any()) }
+    }
 }

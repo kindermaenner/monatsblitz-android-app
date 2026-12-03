@@ -13,6 +13,8 @@ data class CrosstableUiState(
     val isLoading: Boolean = true,
     val syncStatus: SyncStatus = SyncStatus.SYNCED,
     val showDetailedSyncIndicators: Boolean = true,
+    val isStandaloneOffline: Boolean = false,
+    val isServerConfigured: Boolean = true,
     val availablePlayers: List<Player> = emptyList(),
     val error: String? = null
 )

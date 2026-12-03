@@ -257,5 +257,39 @@ class FinalizeTournamentUseCaseTest {
 
         coVerify(exactly = 0) { tournamentRepository.submitResultsAndFinalize(any()) }
     }
+
+    @Test
+    fun `invoke finalizes locally without server calls when standaloneOfflineMode is enabled`() = runTest {
+        val settingsRepo = mockk<de.kindermaenner.monatsblitz.domain.repository.SettingsRepository>()
+        io.mockk.every { settingsRepo.standaloneOfflineMode } returns kotlinx.coroutines.flow.flowOf(true)
+        val offlineUseCase = FinalizeTournamentUseCase(
+            tournamentRepository = tournamentRepository,
+            syncTournamentUseCase = syncTournamentUseCase,
+            syncGameResultsUseCase = syncGameResultsUseCase,
+            syncPlayersUseCase = syncPlayersUseCase,
+            createTournamentRankingsUseCase = createTournamentRankingsUseCase,
+            createTournamentDumpUseCase = createTournamentDumpUseCase,
+            settingsRepository = settingsRepo
+        )
+        val tournamentId = 15L
+        val tournament = Tournament(
+            id = tournamentId,
+            mode = GameMode.BLITZ_3_2,
+            date = LocalDate.now(),
+            rounds = 1,
+            players = emptyList(),
+            isLocalOnly = false
+        )
+        coEvery { tournamentRepository.getTournamentById(tournamentId) } returns tournament
+
+        offlineUseCase(tournamentId)
+
+        coVerify { createTournamentRankingsUseCase(tournament) }
+        coVerify { tournamentRepository.finalizeLocalTournament(tournamentId) }
+        coVerify(exactly = 0) { syncPlayersUseCase() }
+        coVerify(exactly = 0) { syncTournamentUseCase() }
+        coVerify(exactly = 0) { syncGameResultsUseCase() }
+        coVerify(exactly = 0) { tournamentRepository.submitResultsAndFinalize(any()) }
+    }
 }
 

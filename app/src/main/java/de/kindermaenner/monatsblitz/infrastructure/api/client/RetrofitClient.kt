@@ -20,10 +20,11 @@ object RetrofitClient {
 
     fun createDynamicApi(
         serverUrlProvider: () -> String,
-        apiKeyProvider: () -> String
+        apiKeyProvider: () -> String,
+        isOfflineModeProvider: () -> Boolean = { false }
     ): MonatsblitzApi {
         val okHttpClient = OkHttpClient.Builder()
-            .addInterceptor(DynamicBackendInterceptor(serverUrlProvider, apiKeyProvider))
+            .addInterceptor(DynamicBackendInterceptor(serverUrlProvider, apiKeyProvider, isOfflineModeProvider))
             .build()
 
         val retrofit = Retrofit.Builder()

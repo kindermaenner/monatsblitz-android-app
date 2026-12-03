@@ -212,4 +212,30 @@ class AddPlayerToTournamentDialogTest {
         composeTestRule.onNodeWithTag("new_player_error_text").assertIsDisplayed()
         composeTestRule.onNodeWithText(errorMessageText).assertIsDisplayed()
     }
+
+    @Test
+    fun dialog_createNewPlayerInLocalOnlyTournamentForcesIsLocalTrue() {
+        var submittedLocal = false
+
+        composeTestRule.setContent {
+            AddPlayerToTournamentDialog(
+                show = true,
+                availablePlayers = emptyList(),
+                isTournamentLocalOnly = true,
+                onAddExistingPlayer = {},
+                onAddNewPlayer = { _, _, _, isLocal, onSuccess, _ ->
+                    submittedLocal = isLocal
+                    onSuccess()
+                },
+                onDismiss = {}
+            )
+        }
+
+        composeTestRule.onNodeWithText("Nur lokal (nicht mit Server synchronisieren)").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("new_player_vorname_input").performTextInput("Elena")
+        composeTestRule.onNodeWithTag("new_player_name_input").performTextInput("Keller")
+        composeTestRule.onNodeWithTag("submit_new_player_button").performClick()
+
+        assertTrue("New player in local-only tournament must always have isLocal = true", submittedLocal)
+    }
 }

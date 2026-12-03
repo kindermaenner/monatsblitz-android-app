@@ -1157,4 +1157,33 @@ class TournamentSetupViewModelTest {
         }
         assertTrue(viewModel.uiState.value.selectedPlayerIds.contains(99L))
     }
+
+    @Test
+    fun `standalone offline mode with saved server credentials skips mode sync, remote open check, and manual sync`() = runTest {
+        val tournamentRepo = mockk<TournamentRepository>(relaxed = true)
+        val syncModesUseCase = mockk<de.kindermaenner.monatsblitz.domain.usecase.SyncModesUseCase>(relaxed = true)
+        coEvery { playerRepository.observePlayers() } returns flowOf(emptyList())
+        coEvery { settingsRepository.isServerConfigured } returns flowOf(true)
+        coEvery { settingsRepository.standaloneOfflineMode } returns flowOf(true)
+
+        val viewModel = TournamentSetupViewModel(
+            playerRepository = playerRepository,
+            createTournamentUseCase = createTournamentUseCase,
+            addPlayerUseCase = addPlayerUseCase,
+            syncPlayersUseCase = syncPlayersUseCase,
+            settingsRepository = settingsRepository,
+            tournamentRepository = tournamentRepo,
+            syncModesUseCase = syncModesUseCase
+        )
+        advanceUntilIdle()
+
+        viewModel.syncPlayers()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.isStandaloneOffline)
+        assertTrue(viewModel.uiState.value.isLocalOnly)
+        coVerify(exactly = 0) { syncModesUseCase.invoke() }
+        coVerify(exactly = 0) { syncPlayersUseCase.invoke() }
+        coVerify(exactly = 0) { tournamentRepo.getRemoteOpenTournament() }
+    }
 }

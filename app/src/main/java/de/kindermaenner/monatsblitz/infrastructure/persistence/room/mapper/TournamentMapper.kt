@@ -28,7 +28,7 @@ fun Tournament.toEntities() : Pair<TournamentEntity, List<GameEntity>> {
         mode = mode,
         date = date,
         rounds = rounds,
-        dirty = true,
+        dirty = !isLocalOnly,
         remoteId = null,
         isLocalOnly = isLocalOnly,
         countsForRanking = countsForRanking,

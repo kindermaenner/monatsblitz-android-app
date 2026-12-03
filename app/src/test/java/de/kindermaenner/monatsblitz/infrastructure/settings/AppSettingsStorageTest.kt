@@ -414,4 +414,23 @@ class AppSettingsStorageTest {
         storage.setDumpRetentionMonths(12)
         assertEquals(12, updatedPrefs?.get(retentionKey))
     }
+
+    @Test
+    fun `isStandaloneOfflineModeSync returns cached and updated values`() = runTest {
+        val initialPrefs = mutablePreferencesOf(standaloneOfflineModeKey to false)
+        every { dataStore.data } returns flowOf(initialPrefs)
+        coEvery { dataStore.updateData(any()) } coAnswers {
+            val transform = firstArg<suspend (Preferences) -> Preferences>()
+            transform(initialPrefs)
+        }
+
+        val storage = AppSettingsStorage(dataStore)
+        assertFalse(storage.isStandaloneOfflineModeSync())
+
+        storage.setStandaloneOfflineMode(true)
+        assertTrue(storage.isStandaloneOfflineModeSync())
+
+        storage.setStandaloneOfflineMode(false)
+        assertFalse(storage.isStandaloneOfflineModeSync())
+    }
 }

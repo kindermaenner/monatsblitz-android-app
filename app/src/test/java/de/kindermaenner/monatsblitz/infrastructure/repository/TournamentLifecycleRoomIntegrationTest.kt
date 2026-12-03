@@ -20,24 +20,33 @@ import de.kindermaenner.monatsblitz.infrastructure.api.dto.PlayerDto
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.TournamentDto
 import de.kindermaenner.monatsblitz.infrastructure.persistence.room.AppDatabase
 import de.kindermaenner.monatsblitz.infrastructure.persistence.room.entity.PlayerEntity
+import de.kindermaenner.monatsblitz.util.MainDispatcherRule
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.LocalDate
 import java.util.concurrent.Executor
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class TournamentLifecycleRoomIntegrationTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
 
     private lateinit var db: AppDatabase
     private lateinit var tournamentStorage: TournamentStorage
@@ -289,5 +298,367 @@ class TournamentLifecycleRoomIntegrationTest {
         assertEquals("Andy", synced.rufname)
         assertEquals("2026-12-01", synced.lastParticipated)
         assertFalse(synced.dirty)
+    }
+
+    @Test
+    fun `end-to-end local-only tournament never syncs tournament, games, finalize, or newly added players - even during subsequent online sync`() = runTest {
+        val settingsRepo = mockk<de.kindermaenner.monatsblitz.domain.repository.SettingsRepository>(relaxed = true)
+        io.mockk.every { settingsRepo.isServerConfigured } returns kotlinx.coroutines.flow.flowOf(true)
+        coEvery { settingsRepo.isServerConfigured() } returns true
+        io.mockk.every { settingsRepo.standaloneOfflineMode } returns kotlinx.coroutines.flow.flowOf(false)
+        io.mockk.every { settingsRepo.showDetailedSyncIndicators } returns kotlinx.coroutines.flow.flowOf(true)
+        io.mockk.every { settingsRepo.useShortPlayerNames } returns kotlinx.coroutines.flow.flowOf(true)
+        io.mockk.every { settingsRepo.preferRufnameAsShortName } returns kotlinx.coroutines.flow.flowOf(true)
+
+        var currentState: de.kindermaenner.monatsblitz.infrastructure.TournamentState? = null
+        coEvery { tournamentStorage.saveTournamentState(any(), any()) } coAnswers {
+            currentState = de.kindermaenner.monatsblitz.infrastructure.TournamentState(firstArg(), secondArg())
+        }
+        coEvery { tournamentStorage.finalizeTournament() } coAnswers {
+            currentState = currentState?.copy(finalized = true)
+        }
+        io.mockk.every { tournamentStorage.getTournamentState() } answers {
+            kotlinx.coroutines.flow.flowOf(currentState)
+        }
+
+        val playerRemote = PlayerRemoteDataSource(api)
+        val playerRepo = PlayerRepositoryImpl(db.playerDao(), playerRemote, settingsRepo)
+        val tournamentRepo = TournamentRepositoryImpl(
+            tournamentDao = db.tournamentDao(),
+            tournamentPlayerDao = db.tournamentPlayerDao(),
+            gameDao = db.gameDao(),
+            database = db,
+            tournamentStorage = tournamentStorage,
+            playerDao = db.playerDao(),
+            monatsblitzApi = api,
+            settingsRepository = settingsRepo
+        )
+        val addPlayerUseCase = de.kindermaenner.monatsblitz.domain.usecase.AddPlayerUseCase(playerRepo)
+        val createNewGamesUseCase = CreateNewGamesUseCase()
+        val createTournamentUseCase = de.kindermaenner.monatsblitz.domain.usecase.CreateTournamentUseCase(
+            tournamentRepo,
+            createNewGamesUseCase,
+            playerRepo
+        )
+        val setGameResultUseCase = de.kindermaenner.monatsblitz.domain.usecase.SetGameResultUseCase(tournamentRepo)
+        val calculatePointsUseCase = de.kindermaenner.monatsblitz.domain.usecase.CalculatePlayerPointsUseCase()
+        val rankingsUseCase = CreateTournamentRankingsUseCase(tournamentRepo, calculatePointsUseCase)
+        val syncPlayersUseCase = de.kindermaenner.monatsblitz.domain.usecase.SyncPlayersUseCase(playerRepo)
+        val syncTournamentUseCase = de.kindermaenner.monatsblitz.domain.usecase.SyncTournamentUseCase(tournamentRepo)
+        val syncGamesUseCase = de.kindermaenner.monatsblitz.domain.usecase.SyncGameResultsUseCase(tournamentRepo)
+
+        val testScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler))
+        val syncManager = de.kindermaenner.monatsblitz.infrastructure.sync.TournamentSyncManager(
+            tournamentStorage = tournamentStorage,
+            tournamentDao = db.tournamentDao(),
+            gameDao = db.gameDao(),
+            syncTournamentUseCase = syncTournamentUseCase,
+            syncGameResultsUseCase = syncGamesUseCase,
+            syncPlayersUseCase = syncPlayersUseCase,
+            syncScope = testScope,
+            settingsRepository = settingsRepo
+        )
+        val finalizeUseCase = de.kindermaenner.monatsblitz.domain.usecase.FinalizeTournamentUseCase(
+            tournamentRepository = tournamentRepo,
+            syncTournamentUseCase = syncTournamentUseCase,
+            syncGameResultsUseCase = syncGamesUseCase,
+            syncPlayersUseCase = syncPlayersUseCase,
+            createTournamentRankingsUseCase = rankingsUseCase,
+            settingsRepository = settingsRepo
+        )
+
+        // 1. Existing players: 2 server players + 1 pre-existing local player
+        val serverP1 = insertPlayer("Anna", "Server", remoteId = 101L, dirty = false)
+        val serverP2 = insertPlayer("Bernd", "Server", remoteId = 102L, dirty = false)
+        val existingLocalId = db.playerDao().insert(
+            PlayerEntity(vorname = "Lukas", name = "AltLokal", remoteId = null, dirty = false, isLocal = true)
+        )
+
+        // 2. Create a new local player before starting the local-only tournament
+        val newSetupLocalPlayer = addPlayerUseCase("Mia", "SetupLokal", isLocal = true)
+
+        // 3. Start "Nur lokal austragen" tournament (isLocalOnly = true)
+        val localTournament = createTournamentUseCase(
+            players = listOf(serverP1, newSetupLocalPlayer),
+            mode = GameMode.BLITZ_3_2,
+            date = LocalDate.of(2026, 12, 3),
+            rounds = 1,
+            isLocalOnly = true
+        )
+
+        // 4. Drive real CrosstableViewModel through ALL in-tournament operations
+        val viewModel = de.kindermaenner.monatsblitz.ui.crosstable.CrosstableViewModel(
+            repository = tournamentRepo,
+            setGameResultUseCase = setGameResultUseCase,
+            createTournamentRankingsUseCase = rankingsUseCase,
+            calculatePlayerPointsUseCase = calculatePointsUseCase,
+            tournamentId = localTournament.id,
+            tournamentSyncService = syncManager,
+            settingsRepository = settingsRepo,
+            playerRepository = playerRepo,
+            addPlayerUseCase = addPlayerUseCase,
+            syncPlayersUseCase = syncPlayersUseCase
+        )
+        val loadedState = viewModel.uiState.first { it.tournament != null }
+        assertFalse("Sync dots must be disabled in local-only tournament", loadedState.showDetailedSyncIndicators)
+
+        // Add brand-new player mid-tournament (even passing isLocal = false!)
+        var addSuccess = false
+        viewModel.addNewPlayer(
+            vorname = "Theo",
+            name = "TurnierLokal",
+            isLocal = false,
+            onSuccess = { addSuccess = true }
+        )
+        // Add existing local player mid-tournament
+        viewModel.addExistingPlayer(existingLocalId)
+        advanceUntilIdle()
+        assertTrue("Adding new player mid-tournament should succeed", addSuccess)
+
+        // Play a game, expand rounds 1 -> 2, withdraw a player, trigger manual sync
+        val stateWith4Players = viewModel.uiState.first { it.tournament?.players?.size == 4 }
+        viewModel.setResult(0, 1, 1, GameResult.Win)
+        viewModel.updateTournamentRounds(2)
+        viewModel.withdrawPlayer(existingLocalId, PlayerWithdrawRule.REGULAR_LOSS)
+        viewModel.triggerManualSync()
+        advanceUntilIdle()
+
+        // Play all remaining open games and finalize the local-only tournament
+        val beforeFinalize = tournamentRepo.getTournamentById(localTournament.id)!!
+        beforeFinalize.games.values.filter { it.result == GameResult.Open }.forEach { openGame ->
+            tournamentRepo.updateGameResult(localTournament.id, openGame.player1Id, openGame.player2Id, openGame.leg, GameResult.Remis)
+        }
+        finalizeUseCase(localTournament.id)
+
+        // PHASE 1 ASSERTIONS: ZERO API CALLS OF ANY KIND!
+        coVerify(exactly = 0) { api.createPlayer(any()) }
+        coVerify(exactly = 0) { api.createPlayers(any()) }
+        coVerify(exactly = 0) { api.getPlayers() }
+        coVerify(exactly = 0) { api.createTournament(any()) }
+        coVerify(exactly = 0) { api.createGames(any()) }
+        coVerify(exactly = 0) { api.addTournamentPlayer(any()) }
+        coVerify(exactly = 0) { api.withdrawPlayer(any()) }
+        coVerify(exactly = 0) { api.createResults(any()) }
+        coVerify(exactly = 0) { api.finalize(any()) }
+
+        // Verify Room DB state: local tournament & all 3 local players must remain strictly local & non-dirty!
+        val savedLocalTournament = db.tournamentDao().getTournament(localTournament.id)!!.tournament
+        assertTrue(savedLocalTournament.isLocalOnly)
+        org.junit.Assert.assertNull(savedLocalTournament.remoteId)
+        assertFalse("Local-only tournament must NEVER become dirty even after round change", savedLocalTournament.dirty)
+
+        val allPlayersAfterLocal = db.playerDao().getAllPlayers()
+        val theoEntity = allPlayersAfterLocal.single { it.vorname == "Theo" && it.name == "TurnierLokal" }
+        val miaEntity = allPlayersAfterLocal.single { it.vorname == "Mia" && it.name == "SetupLokal" }
+        val lukasEntity = allPlayersAfterLocal.single { it.id == existingLocalId }
+        listOf(theoEntity, miaEntity, lukasEntity).forEach { p ->
+            assertTrue("Player ${p.vorname} ${p.name} must remain isLocal=true", p.isLocal)
+            assertFalse("Player ${p.vorname} ${p.name} must remain dirty=false", p.dirty)
+            org.junit.Assert.assertNull("Player ${p.vorname} ${p.name} must have no remoteId", p.remoteId)
+        }
+
+        // PHASE 2: Start a subsequent ONLINE tournament (isLocalOnly = false) and run full sync!
+        // Verify NONE of the local-only tournament, its games, or its local players leak to WordPress!
+        coEvery { api.getPlayers() } returns listOf(
+            PlayerDto(id = 101L, forename = "Anna", surname = "Server"),
+            PlayerDto(id = 102L, forename = "Bernd", surname = "Server")
+        )
+        coEvery { api.createTournament(any()) } returns de.kindermaenner.monatsblitz.infrastructure.api.dto.CreateTournamentResponseDto(
+            success = true,
+            tournamentId = 888
+        )
+        coEvery { api.createGames(any()) } returns de.kindermaenner.monatsblitz.infrastructure.api.dto.CreateGamesResponseDto(
+            success = true,
+            count = 1,
+            items = listOf(de.kindermaenner.monatsblitz.infrastructure.api.dto.GameSyncResponseItemDto(success = true, gameId = 7001))
+        )
+
+        val onlineTournament = createTournamentUseCase(
+            players = listOf(serverP1, serverP2),
+            mode = GameMode.BLITZ_5_0,
+            date = LocalDate.of(2026, 12, 10),
+            rounds = 1,
+            isLocalOnly = false
+        )
+        tournamentRepo.updateGameResult(onlineTournament.id, serverP1.id, serverP2.id, leg = 1, result = GameResult.Win)
+        syncManager.triggerSync(onlineTournament.id)
+
+        // Local players were NEVER uploaded!
+        coVerify(exactly = 0) { api.createPlayer(any()) }
+        coVerify(exactly = 0) { api.createPlayers(any()) }
+        // ONLY the online tournament (2026-12-10, 5+0) was uploaded, NEVER the local-only tournament (2026-12-03)!
+        coVerify(exactly = 1) {
+            api.createTournament(match { it.date == "2026-12-10" && it.playerIds == listOf(101L, 102L) })
+        }
+        // ONLY the online tournament's game was uploaded!
+        coVerify(exactly = 1) {
+            api.createGames(match { it.tournamentId == 888 && it.games.size == 1 })
+        }
+        assertEquals(stateWith4Players.tournament?.players?.size, 4)
+    }
+
+    @Test
+    fun `end-to-end standalone offline mode with saved WordPress credentials never accesses server across full app lifecycle`() = runTest {
+        val settingsRepo = mockk<de.kindermaenner.monatsblitz.domain.repository.SettingsRepository>(relaxed = true)
+        io.mockk.every { settingsRepo.serverUrl } returns kotlinx.coroutines.flow.flowOf("https://schachverein.example.de")
+        io.mockk.every { settingsRepo.apiKey } returns kotlinx.coroutines.flow.flowOf("saved-secret-key")
+        io.mockk.every { settingsRepo.isServerConfigured } returns kotlinx.coroutines.flow.flowOf(true)
+        coEvery { settingsRepo.isServerConfigured() } returns true
+        io.mockk.every { settingsRepo.isConfigured } returns kotlinx.coroutines.flow.flowOf(true)
+        coEvery { settingsRepo.isConfigured() } returns true
+        io.mockk.every { settingsRepo.standaloneOfflineMode } returns kotlinx.coroutines.flow.flowOf(true)
+        io.mockk.every { settingsRepo.autoAdoptOpenTournament } returns kotlinx.coroutines.flow.flowOf(true)
+        io.mockk.every { settingsRepo.showDetailedSyncIndicators } returns kotlinx.coroutines.flow.flowOf(true)
+        io.mockk.every { settingsRepo.useShortPlayerNames } returns kotlinx.coroutines.flow.flowOf(true)
+        io.mockk.every { settingsRepo.preferRufnameAsShortName } returns kotlinx.coroutines.flow.flowOf(true)
+
+        var currentState: de.kindermaenner.monatsblitz.infrastructure.TournamentState? = null
+        coEvery { tournamentStorage.saveTournamentState(any(), any()) } coAnswers {
+            currentState = de.kindermaenner.monatsblitz.infrastructure.TournamentState(firstArg(), secondArg())
+        }
+        coEvery { tournamentStorage.finalizeTournament() } coAnswers {
+            currentState = currentState?.copy(finalized = true)
+        }
+        io.mockk.every { tournamentStorage.getTournamentState() } answers {
+            kotlinx.coroutines.flow.flowOf(currentState)
+        }
+
+        val playerRemote = PlayerRemoteDataSource(api)
+        val modeRemote = de.kindermaenner.monatsblitz.infrastructure.api.ModeRemoteDataSource(api)
+        val playerRepo = PlayerRepositoryImpl(db.playerDao(), playerRemote, settingsRepo)
+        val modeRepo = ModeRepositoryImpl(db.modeDao(), modeRemote, settingsRepo)
+        val tournamentRepo = TournamentRepositoryImpl(
+            tournamentDao = db.tournamentDao(),
+            tournamentPlayerDao = db.tournamentPlayerDao(),
+            gameDao = db.gameDao(),
+            database = db,
+            tournamentStorage = tournamentStorage,
+            playerDao = db.playerDao(),
+            monatsblitzApi = api,
+            settingsRepository = settingsRepo
+        )
+
+        val addPlayerUseCase = de.kindermaenner.monatsblitz.domain.usecase.AddPlayerUseCase(playerRepo)
+        val createNewGamesUseCase = CreateNewGamesUseCase()
+        val createTournamentUseCase = de.kindermaenner.monatsblitz.domain.usecase.CreateTournamentUseCase(
+            tournamentRepo, createNewGamesUseCase, playerRepo
+        )
+        val setGameResultUseCase = de.kindermaenner.monatsblitz.domain.usecase.SetGameResultUseCase(tournamentRepo)
+        val calculatePointsUseCase = de.kindermaenner.monatsblitz.domain.usecase.CalculatePlayerPointsUseCase()
+        val rankingsUseCase = CreateTournamentRankingsUseCase(tournamentRepo, calculatePointsUseCase)
+        val syncPlayersUseCase = de.kindermaenner.monatsblitz.domain.usecase.SyncPlayersUseCase(playerRepo)
+        val syncModesUseCase = de.kindermaenner.monatsblitz.domain.usecase.SyncModesUseCase(modeRepo)
+        val syncTournamentUseCase = de.kindermaenner.monatsblitz.domain.usecase.SyncTournamentUseCase(tournamentRepo)
+        val syncGamesUseCase = de.kindermaenner.monatsblitz.domain.usecase.SyncGameResultsUseCase(tournamentRepo)
+
+        val testScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler))
+        val syncManager = de.kindermaenner.monatsblitz.infrastructure.sync.TournamentSyncManager(
+            tournamentStorage = tournamentStorage,
+            tournamentDao = db.tournamentDao(),
+            gameDao = db.gameDao(),
+            syncTournamentUseCase = syncTournamentUseCase,
+            syncGameResultsUseCase = syncGamesUseCase,
+            syncPlayersUseCase = syncPlayersUseCase,
+            syncScope = testScope,
+            settingsRepository = settingsRepo
+        )
+        val networkObserver = de.kindermaenner.monatsblitz.infrastructure.sync.NetworkSyncObserver(
+            connectivityManager = null,
+            tournamentStorage = tournamentStorage,
+            tournamentSyncService = syncManager,
+            scope = testScope,
+            settingsRepository = settingsRepo
+        )
+        val finalizeUseCase = de.kindermaenner.monatsblitz.domain.usecase.FinalizeTournamentUseCase(
+            tournamentRepository = tournamentRepo,
+            syncTournamentUseCase = syncTournamentUseCase,
+            syncGameResultsUseCase = syncGamesUseCase,
+            syncPlayersUseCase = syncPlayersUseCase,
+            createTournamentRankingsUseCase = rankingsUseCase,
+            settingsRepository = settingsRepo
+        )
+
+        // 1. App start via RootViewModel
+        val rootVm = de.kindermaenner.monatsblitz.ui.root.RootViewModel(tournamentRepo, syncPlayersUseCase, settingsRepo)
+        advanceUntilIdle()
+        assertEquals(de.kindermaenner.monatsblitz.ui.navigation.AppRoute.TournamentSetup, rootVm.initialRoute.value)
+
+        // 2. Setup screen: add players & start tournament
+        val setupVm = de.kindermaenner.monatsblitz.ui.tournamentsetup.TournamentSetupViewModel(
+            playerRepository = playerRepo,
+            createTournamentUseCase = createTournamentUseCase,
+            addPlayerUseCase = addPlayerUseCase,
+            syncPlayersUseCase = syncPlayersUseCase,
+            settingsRepository = settingsRepo,
+            tournamentRepository = tournamentRepo,
+            modeRepository = modeRepo,
+            syncModesUseCase = syncModesUseCase
+        )
+        advanceUntilIdle()
+        setupVm.onNewPlayerNameChanged("Clara", "Offline")
+        setupVm.addNewPlayer()
+        advanceUntilIdle()
+        setupVm.onNewPlayerNameChanged("David", "Offline")
+        setupVm.addNewPlayer()
+        advanceUntilIdle()
+
+        var createdTournamentId: Long? = null
+        val navJob = testScope.launch {
+            setupVm.navigationEffect.collect { createdTournamentId = it }
+        }
+        setupVm.onModeChanged(GameMode.BLITZ_3_2)
+        setupVm.createTournament()
+        advanceUntilIdle()
+        navJob.cancel()
+        val tId = requireNotNull(createdTournamentId)
+
+        // 3. Crosstable: add new player mid-tournament, play, reconnect network, finalize
+        val crosstableVm = de.kindermaenner.monatsblitz.ui.crosstable.CrosstableViewModel(
+            repository = tournamentRepo,
+            setGameResultUseCase = setGameResultUseCase,
+            createTournamentRankingsUseCase = rankingsUseCase,
+            calculatePlayerPointsUseCase = calculatePointsUseCase,
+            tournamentId = tId,
+            tournamentSyncService = syncManager,
+            settingsRepository = settingsRepo,
+            playerRepository = playerRepo,
+            addPlayerUseCase = addPlayerUseCase,
+            syncPlayersUseCase = syncPlayersUseCase
+        )
+        crosstableVm.uiState.first { it.tournament != null }
+        crosstableVm.addNewPlayer("Eva", "Nachmeldung", isLocal = false)
+        advanceUntilIdle()
+
+        networkObserver.onNetworkAvailable().join()
+
+        val openT = tournamentRepo.getTournamentById(tId)!!
+        openT.games.values.forEach { g ->
+            tournamentRepo.updateGameResult(tId, g.player1Id, g.player2Id, g.leg, GameResult.Win)
+        }
+        finalizeUseCase(tId)
+
+        // ZERO API CALLS ACROSS ENTIRE LIFECYCLE!
+        coVerify(exactly = 0) { api.getPlayers() }
+        coVerify(exactly = 0) { api.createPlayer(any()) }
+        coVerify(exactly = 0) { api.createPlayers(any()) }
+        coVerify(exactly = 0) { api.getModes() }
+        coVerify(exactly = 0) { api.createMode(any()) }
+        coVerify(exactly = 0) { api.getTournaments() }
+        coVerify(exactly = 0) { api.getTournament(any()) }
+        coVerify(exactly = 0) { api.createTournament(any()) }
+        coVerify(exactly = 0) { api.createGames(any()) }
+        coVerify(exactly = 0) { api.addTournamentPlayer(any()) }
+        coVerify(exactly = 0) { api.withdrawPlayer(any()) }
+        coVerify(exactly = 0) { api.createResults(any()) }
+        coVerify(exactly = 0) { api.finalize(any()) }
+
+        // All 3 players in DB must be strictly local & clean
+        val playersInDb = db.playerDao().getAllPlayers()
+        assertEquals(3, playersInDb.size)
+        playersInDb.forEach { p ->
+            assertTrue("Expected ${p.vorname} to be local", p.isLocal)
+            assertFalse("Expected ${p.vorname} to be clean", p.dirty)
+            org.junit.Assert.assertNull(p.remoteId)
+        }
     }
 }

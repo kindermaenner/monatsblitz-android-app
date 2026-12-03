@@ -727,4 +727,92 @@ class CrosstableViewModelTest {
         assertEquals("0", thomasBRow.results[4])
         assertEquals("1", thomasWRow.results[3])
     }
+
+    @Test
+    fun `addNewPlayer in local-only tournament forces isLocal true and never syncs`() = runTest {
+        val p1 = Player(1, "Schmidt", "Bob", isLocal = true)
+        val localTournament = Tournament(1, GameMode.BLITZ_3_2, LocalDate.now(), 1, listOf(p1), isLocalOnly = true)
+        val syncService = mockk<TournamentSyncService>(relaxed = true)
+        every { syncService.syncStatus } returns MutableStateFlow(SyncStatus.SYNCED)
+        val addPlayerUseCase = mockk<AddPlayerUseCase>()
+        val syncPlayersUseCase = mockk<SyncPlayersUseCase>(relaxed = true)
+        val createdPlayer = Player(99L, "Neu", "Spieler", isLocal = true)
+
+        coEvery { repository.observeTournament(1) } returns flowOf(localTournament)
+        coEvery { addPlayerUseCase.invoke("Spieler", "Neu", rufname = null, isLocal = true) } returns createdPlayer
+        coEvery { repository.addPlayerToTournament(1L, 99L) } returns Unit
+
+        val viewModel = CrosstableViewModel(
+            repository = repository,
+            setGameResultUseCase = setGameResultUseCase,
+            createTournamentRankingsUseCase = createTournamentRankingsUseCase,
+            calculatePlayerPointsUseCase = calculatePlayerPointsUseCase,
+            tournamentId = 1L,
+            tournamentSyncService = syncService,
+            addPlayerUseCase = addPlayerUseCase,
+            syncPlayersUseCase = syncPlayersUseCase
+        )
+
+        viewModel.uiState.first { it.tournament != null }
+        var successCalled = false
+        viewModel.addNewPlayer(
+            vorname = "Spieler",
+            name = "Neu",
+            isLocal = false,
+            onSuccess = { successCalled = true }
+        )
+        advanceUntilIdle()
+
+        assertTrue(successCalled)
+        coVerify(exactly = 1) { addPlayerUseCase.invoke("Spieler", "Neu", rufname = null, isLocal = true) }
+        coVerify(exactly = 0) { syncPlayersUseCase.invoke() }
+        coVerify(exactly = 1) { repository.addPlayerToTournament(1L, 99L) }
+        coVerify(exactly = 0) { syncService.triggerSync(any()) }
+    }
+
+    @Test
+    fun `addNewPlayer and addExistingPlayer in standalone offline mode never sync even when server credentials exist`() = runTest {
+        val p1 = Player(1, "Schmidt", "Bob")
+        val tournament = Tournament(1, GameMode.BLITZ_3_2, LocalDate.now(), 1, listOf(p1), isLocalOnly = false)
+        val syncService = mockk<TournamentSyncService>(relaxed = true)
+        every { syncService.syncStatus } returns MutableStateFlow(SyncStatus.SYNCED)
+        val settingsRepo = mockk<de.kindermaenner.monatsblitz.domain.repository.SettingsRepository>(relaxed = true)
+        every { settingsRepo.standaloneOfflineMode } returns flowOf(true)
+        every { settingsRepo.isServerConfigured } returns flowOf(true)
+        every { settingsRepo.showDetailedSyncIndicators } returns flowOf(true)
+        every { settingsRepo.useShortPlayerNames } returns flowOf(true)
+        every { settingsRepo.preferRufnameAsShortName } returns flowOf(true)
+
+        val addPlayerUseCase = mockk<AddPlayerUseCase>()
+        val syncPlayersUseCase = mockk<SyncPlayersUseCase>(relaxed = true)
+        val createdPlayer = Player(99L, "Lokal", "Gast", isLocal = true)
+
+        coEvery { repository.observeTournament(1) } returns flowOf(tournament)
+        coEvery { addPlayerUseCase.invoke("Gast", "Lokal", rufname = null, isLocal = true) } returns createdPlayer
+        coEvery { repository.addPlayerToTournament(1L, any()) } returns Unit
+
+        val viewModel = CrosstableViewModel(
+            repository = repository,
+            setGameResultUseCase = setGameResultUseCase,
+            createTournamentRankingsUseCase = createTournamentRankingsUseCase,
+            calculatePlayerPointsUseCase = calculatePlayerPointsUseCase,
+            tournamentId = 1L,
+            tournamentSyncService = syncService,
+            settingsRepository = settingsRepo,
+            addPlayerUseCase = addPlayerUseCase,
+            syncPlayersUseCase = syncPlayersUseCase
+        )
+
+        val state = viewModel.uiState.first { it.tournament != null }
+        assertTrue(state.isStandaloneOffline)
+
+        viewModel.addNewPlayer(vorname = "Gast", name = "Lokal", isLocal = false)
+        viewModel.addExistingPlayer(2L)
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { syncService.checkInitialStatus(any()) }
+        coVerify(exactly = 1) { addPlayerUseCase.invoke("Gast", "Lokal", rufname = null, isLocal = true) }
+        coVerify(exactly = 0) { syncPlayersUseCase.invoke() }
+        coVerify(exactly = 0) { syncService.triggerSync(any()) }
+    }
 }

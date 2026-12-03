@@ -5,14 +5,26 @@ import de.kindermaenner.monatsblitz.infrastructure.api.MonatsblitzApi
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Response
+import java.io.IOException
+
+class StandaloneOfflineModeException(
+    message: String = "Netzwerkzugriff im dauerhaften Offline-Modus deaktiviert."
+) : IOException(message)
 
 class DynamicBackendInterceptor(
     private val serverUrlProvider: () -> String,
-    private val apiKeyProvider: () -> String
+    private val apiKeyProvider: () -> String,
+    private val isOfflineModeProvider: () -> Boolean = { false }
 ) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
+        if (isOfflineModeProvider()) {
+            runCatching {
+                Log.w("DynamicBackendInterceptor", "Blocked API request in standalone offline mode: ${originalRequest.url}")
+            }
+            throw StandaloneOfflineModeException()
+        }
         val requestBuilder = originalRequest.newBuilder()
 
         val apiKey = apiKeyProvider().trim()

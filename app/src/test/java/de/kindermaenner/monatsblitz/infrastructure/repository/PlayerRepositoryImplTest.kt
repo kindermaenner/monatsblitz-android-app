@@ -192,4 +192,16 @@ class PlayerRepositoryImplTest {
 
         coVerify(exactly = 0) { playerDao.setRemoteId(any(), any()) }
     }
+
+    @Test
+    fun `syncPlayers does nothing when standaloneOfflineMode is enabled`() = runTest {
+        val settingsRepo = mockk<de.kindermaenner.monatsblitz.domain.repository.SettingsRepository>()
+        io.mockk.every { settingsRepo.standaloneOfflineMode } returns kotlinx.coroutines.flow.flowOf(true)
+        val offlineRepo = PlayerRepositoryImpl(playerDao, remoteDataSource, settingsRepo)
+
+        offlineRepo.syncPlayers()
+
+        coVerify(exactly = 0) { remoteDataSource.createPlayer(any()) }
+        coVerify(exactly = 0) { remoteDataSource.getPlayers() }
+    }
 }

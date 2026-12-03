@@ -22,7 +22,7 @@ interface TournamentDao {
     suspend fun getTournamentByRemoteId(remoteId: Int): TournamentWithDetails?
 
     @Transaction
-    @Query("SELECT * FROM tournaments WHERE dirty = 1")
+    @Query("SELECT * FROM tournaments WHERE dirty = 1 AND isLocalOnly = 0")
     suspend fun getDirtyTournaments(): List<TournamentWithDetails>
 
     @Transaction
@@ -61,7 +61,7 @@ interface TournamentDao {
     @Query("""
     UPDATE tournaments
     SET rounds = :rounds,
-        dirty = CASE WHEN remoteId IS NULL THEN 1 ELSE dirty END
+        dirty = CASE WHEN remoteId IS NULL AND isLocalOnly = 0 THEN 1 ELSE dirty END
     WHERE id = :tournamentId
 """)
     suspend fun updateTournamentRounds(tournamentId: Long, rounds: Int)

@@ -104,4 +104,19 @@ class RootViewModelTest {
         assertEquals(999L, route.id)
         coVerify { tournamentRepository.adoptRemoteTournament(55) }
     }
+
+    @Test
+    fun `init should skip sync and remote check when standaloneOfflineMode is enabled even with saved server credentials`() = runTest {
+        coEvery { settingsRepository.isConfigured() } returns true
+        coEvery { settingsRepository.isServerConfigured() } returns true
+        coEvery { settingsRepository.standaloneOfflineMode } returns flowOf(true)
+        coEvery { settingsRepository.autoAdoptOpenTournament } returns flowOf(true)
+        coEvery { tournamentRepository.getActiveOpenTournamentId() } returns null
+
+        val viewModel = RootViewModel(tournamentRepository, syncPlayersUseCase, settingsRepository)
+
+        assertEquals(AppRoute.TournamentSetup, viewModel.initialRoute.value)
+        coVerify(exactly = 0) { syncPlayersUseCase() }
+        coVerify(exactly = 0) { tournamentRepository.getRemoteOpenTournament() }
+    }
 }

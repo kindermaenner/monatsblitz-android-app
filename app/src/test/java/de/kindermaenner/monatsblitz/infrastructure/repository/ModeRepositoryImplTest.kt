@@ -199,4 +199,21 @@ class ModeRepositoryImplTest {
         coVerify(exactly = 0) { modeDao.setRemoteId(1L, any()) }
         coVerify { modeDao.setRemoteId(2L, 55L) }
     }
+
+    @Test
+    fun `createMode and syncModes never call remoteDataSource when standaloneOfflineMode is enabled`() = runTest {
+        val settingsRepo = mockk<de.kindermaenner.monatsblitz.domain.repository.SettingsRepository>()
+        io.mockk.every { settingsRepo.standaloneOfflineMode } returns kotlinx.coroutines.flow.flowOf(true)
+        val offlineRepo = ModeRepositoryImpl(modeDao, remoteDataSource, settingsRepo)
+        coEvery { modeDao.findModeByName("OfflineMode") } returns null
+        coEvery { modeDao.insert(any()) } returns 12L
+
+        val created = offlineRepo.createMode("OfflineMode", permanent = true)
+        offlineRepo.syncModes()
+
+        assertEquals("OfflineMode", created.name)
+        org.junit.Assert.assertFalse(created.dirty)
+        coVerify(exactly = 0) { remoteDataSource.createMode(any()) }
+        coVerify(exactly = 0) { remoteDataSource.getModes() }
+    }
 }

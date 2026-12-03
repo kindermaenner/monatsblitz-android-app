@@ -100,6 +100,7 @@ interface GameDao {
     WHERE g.dirty = 1
       AND (g.result != 'Open' OR g.remoteId IS NOT NULL)
       AND t.remoteId IS NOT NULL
+      AND t.isLocalOnly = 0
       AND p1.remoteId IS NOT NULL
       AND p2.remoteId IS NOT NULL
 """)

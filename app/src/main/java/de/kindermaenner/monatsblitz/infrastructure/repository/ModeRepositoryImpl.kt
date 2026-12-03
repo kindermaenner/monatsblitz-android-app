@@ -3,6 +3,7 @@ package de.kindermaenner.monatsblitz.infrastructure.repository
 import android.util.Log
 import de.kindermaenner.monatsblitz.domain.model.GameMode
 import de.kindermaenner.monatsblitz.domain.repository.ModeRepository
+import de.kindermaenner.monatsblitz.domain.repository.SettingsRepository
 import de.kindermaenner.monatsblitz.infrastructure.api.ModeRemoteDataSource
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.NewModeDto
 import de.kindermaenner.monatsblitz.infrastructure.api.dto.toDomain
@@ -10,16 +11,21 @@ import de.kindermaenner.monatsblitz.infrastructure.api.dto.toEntity
 import de.kindermaenner.monatsblitz.infrastructure.persistence.room.dao.ModeDao
 import de.kindermaenner.monatsblitz.infrastructure.persistence.room.entity.ModeEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 class ModeRepositoryImpl(
     private val modeDao: ModeDao,
-    private val remoteDataSource: ModeRemoteDataSource? = null
+    private val remoteDataSource: ModeRemoteDataSource? = null,
+    private val settingsRepository: SettingsRepository? = null
 ) : ModeRepository {
 
     companion object {
         private const val TAG = "ModeRepositoryImpl"
     }
+
+    private suspend fun isStandaloneOffline(): Boolean =
+        runCatching { settingsRepository?.standaloneOfflineMode?.first() }.getOrNull() == true
 
     override fun observeModes(): Flow<List<GameMode>> =
         modeDao.observeModes().map { entities ->
@@ -41,11 +47,12 @@ class ModeRepositoryImpl(
             return existing.toDomain()
         }
 
-        val entity = ModeEntity(name = trimmedName, dirty = true)
+        val isOffline = isStandaloneOffline()
+        val entity = ModeEntity(name = trimmedName, dirty = !isOffline)
         val id = modeDao.insert(entity)
 
         val remote = remoteDataSource
-        if (remote != null) {
+        if (!isOffline && remote != null) {
             try {
                 val result = remote.createMode(NewModeDto(name = trimmedName))
                 if (result.success && result.id != null) {
@@ -61,6 +68,10 @@ class ModeRepositoryImpl(
     }
 
     override suspend fun syncModes() {
+        if (isStandaloneOffline()) {
+            Log.i(TAG, "syncModes: skipped in standalone offline mode")
+            return
+        }
         val remote = remoteDataSource
             ?: throw IllegalStateException("ModeRemoteDataSource ist nicht konfiguriert")
 

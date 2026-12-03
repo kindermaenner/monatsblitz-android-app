@@ -2,6 +2,7 @@ package de.kindermaenner.monatsblitz.infrastructure.sync
 
 import android.net.ConnectivityManager
 import android.net.Network
+import de.kindermaenner.monatsblitz.domain.repository.SettingsRepository
 import de.kindermaenner.monatsblitz.domain.sync.TournamentSyncService
 import de.kindermaenner.monatsblitz.infrastructure.TournamentStorage
 import kotlinx.coroutines.CoroutineScope
@@ -15,7 +16,8 @@ class NetworkSyncObserver(
     private val connectivityManager: ConnectivityManager?,
     private val tournamentStorage: TournamentStorage,
     private val tournamentSyncService: TournamentSyncService,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val settingsRepository: SettingsRepository? = null
 ) {
     private val networkCallback by lazy {
         object : ConnectivityManager.NetworkCallback() {
@@ -43,6 +45,9 @@ class NetworkSyncObserver(
 
     internal fun onNetworkAvailable(): Job {
         return scope.launch {
+            if (runCatching { settingsRepository?.standaloneOfflineMode?.first() }.getOrNull() == true) {
+                return@launch
+            }
             val state = tournamentStorage.getTournamentState().first()
             if (state != null && !state.finalized) {
                 tournamentSyncService.checkInitialStatus(state.tournamentId)

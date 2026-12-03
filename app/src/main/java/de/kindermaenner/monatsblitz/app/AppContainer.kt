@@ -50,7 +50,8 @@ class AppContainer(context: Context) {
 
     private val api = RetrofitClient.createDynamicApi(
         serverUrlProvider = { appSettingsInternal.getServerUrlSync() },
-        apiKeyProvider = { appSettingsInternal.getApiKeySync() }
+        apiKeyProvider = { appSettingsInternal.getApiKeySync() },
+        isOfflineModeProvider = { appSettingsInternal.isStandaloneOfflineModeSync() }
     )
     val playerRemoteDataSource = PlayerRemoteDataSource(api)
     val modeRemoteDataSource = ModeRemoteDataSource(api)
@@ -58,13 +59,15 @@ class AppContainer(context: Context) {
     val playerRepository: PlayerRepository =
         PlayerRepositoryImpl(
             playerDao = database.playerDao(),
-            remoteDataSource = playerRemoteDataSource
+            remoteDataSource = playerRemoteDataSource,
+            settingsRepository = appSettingsStorage
         )
 
     val modeRepository: ModeRepository =
         ModeRepositoryImpl(
             modeDao = database.modeDao(),
-            remoteDataSource = modeRemoteDataSource
+            remoteDataSource = modeRemoteDataSource,
+            settingsRepository = appSettingsStorage
         )
 
     val syncModesUseCase = SyncModesUseCase(
@@ -79,7 +82,8 @@ class AppContainer(context: Context) {
         database = database,
         tournamentStorage = tournamentStorage,
         playerDao = database.playerDao(),
-        monatsblitzApi = api
+        monatsblitzApi = api,
+        settingsRepository = appSettingsStorage
     )
 
     val syncPlayersUseCase = SyncPlayersUseCase(
@@ -128,7 +132,8 @@ class AppContainer(context: Context) {
         syncGameResultsUseCase = syncGameResultsUseCase,
         syncPlayersUseCase = syncPlayersUseCase,
         createTournamentRankingsUseCase = createTournamentRankingUseCase,
-        createTournamentDumpUseCase = createTournamentDumpUseCase
+        createTournamentDumpUseCase = createTournamentDumpUseCase,
+        settingsRepository = appSettingsStorage
     )
 
     val testBackendConnectionUseCase = TestBackendConnectionUseCase()
@@ -139,13 +144,15 @@ class AppContainer(context: Context) {
         gameDao = database.gameDao(),
         syncTournamentUseCase = syncTournamentUseCase,
         syncGameResultsUseCase = syncGameResultsUseCase,
-        syncPlayersUseCase = syncPlayersUseCase
+        syncPlayersUseCase = syncPlayersUseCase,
+        settingsRepository = appSettingsStorage
     )
 
     val networkSyncObserver = NetworkSyncObserver(
         connectivityManager = context.getSystemService(ConnectivityManager::class.java),
         tournamentStorage = tournamentStorage,
-        tournamentSyncService = tournamentSyncManager
+        tournamentSyncService = tournamentSyncManager,
+        settingsRepository = appSettingsStorage
     ).also { it.start() }
 
     val tournamentSetupViewModelFactory =

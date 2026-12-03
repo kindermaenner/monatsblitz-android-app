@@ -190,17 +190,19 @@ class SettingsViewModel(
         _apiKeyInput.value = config.apiKey
         _testResult.value = null
         _isSavedMessageVisible.value = false
-        setStandaloneOfflineMode(false)
-        if (config.modePreselectionType != null) {
-            setModePreselectionType(config.modePreselectionType)
+        viewModelScope.launch {
+            settingsRepository.setStandaloneOfflineMode(false)
+            if (config.modePreselectionType != null) {
+                settingsRepository.setModePreselectionType(config.modePreselectionType)
+            }
+            if (config.fixedMode != null) {
+                settingsRepository.setFixedMode(config.fixedMode)
+            }
+            if (config.rotationModes != null) {
+                settingsRepository.setRotationModes(config.rotationModes)
+            }
+            saveSettingsInternal()
         }
-        if (config.fixedMode != null) {
-            setFixedMode(config.fixedMode)
-        }
-        if (config.rotationModes != null) {
-            setRotationModes(config.rotationModes)
-        }
-        saveSettings()
     }
 
     fun onQrScanError(message: String) {
@@ -209,36 +211,40 @@ class SettingsViewModel(
 
     fun saveSettings(onSuccess: (() -> Unit)? = null) {
         viewModelScope.launch {
-            val trimmedUrl = _serverUrlInput.value.trim()
-            val trimmedKey = _apiKeyInput.value.trim()
-            if (trimmedUrl.isEmpty() || trimmedKey.isEmpty()) {
-                return@launch
+            saveSettingsInternal(onSuccess)
+        }
+    }
+
+    private suspend fun saveSettingsInternal(onSuccess: (() -> Unit)? = null) {
+        val trimmedUrl = _serverUrlInput.value.trim()
+        val trimmedKey = _apiKeyInput.value.trim()
+        if (trimmedUrl.isEmpty() || trimmedKey.isEmpty()) {
+            return
+        }
+
+        _isTestingConnection.value = true
+        _testResult.value = null
+
+        val result = testBackendConnectionUseCase(
+            rawUrl = trimmedUrl,
+            rawApiKey = trimmedKey
+        )
+        _testResult.value = result
+        _isTestingConnection.value = false
+
+        if (result is ConnectionTestResult.Success) {
+            settingsRepository.setServerUrl(trimmedUrl)
+            settingsRepository.setApiKey(trimmedKey)
+            _isSavedMessageVisible.value = true
+
+            try {
+                syncPlayersUseCase?.invoke()
+                syncModesUseCase?.invoke()
+            } catch (_: Exception) {
+                // Offline-first
             }
 
-            _isTestingConnection.value = true
-            _testResult.value = null
-
-            val result = testBackendConnectionUseCase(
-                rawUrl = trimmedUrl,
-                rawApiKey = trimmedKey
-            )
-            _testResult.value = result
-            _isTestingConnection.value = false
-
-            if (result is ConnectionTestResult.Success) {
-                settingsRepository.setServerUrl(trimmedUrl)
-                settingsRepository.setApiKey(trimmedKey)
-                _isSavedMessageVisible.value = true
-
-                try {
-                    syncPlayersUseCase?.invoke()
-                    syncModesUseCase?.invoke()
-                } catch (_: Exception) {
-                    // Offline-first
-                }
-
-                onSuccess?.invoke()
-            }
+            onSuccess?.invoke()
         }
     }
 
@@ -444,6 +450,9 @@ class SettingsViewModel(
         _adminError.value = null
     }
 
+    private suspend fun isStandaloneOffline(): Boolean =
+        runCatching { settingsRepository.standaloneOfflineMode.first() }.getOrDefault(false)
+
     fun verifyAndActivateAdminKey() {
         val key = _maintenanceKeyInput.value.trim()
         if (key.isBlank()) {
@@ -456,6 +465,10 @@ class SettingsViewModel(
             _adminError.value = null
             _adminMessage.value = null
             try {
+                if (isStandaloneOffline()) {
+                    _adminError.value = OFFLINE_MODE_UNAVAILABLE
+                    return@launch
+                }
                 val api = monatsblitzApi
                 if (api == null) {
                     _adminError.value = "API-Client nicht verfügbar"
@@ -491,6 +504,10 @@ class SettingsViewModel(
             _adminError.value = null
             _adminMessage.value = null
             try {
+                if (isStandaloneOffline()) {
+                    _adminError.value = OFFLINE_MODE_UNAVAILABLE
+                    return@launch
+                }
                 val key = settingsRepository.maintenanceApiKey.first().trim()
                 val api = monatsblitzApi
                 if (api == null || key.isBlank()) {
@@ -518,6 +535,10 @@ class SettingsViewModel(
             _adminError.value = null
             _adminMessage.value = null
             try {
+                if (isStandaloneOffline()) {
+                    _adminError.value = OFFLINE_MODE_UNAVAILABLE
+                    return@launch
+                }
                 val key = settingsRepository.maintenanceApiKey.first().trim()
                 val api = monatsblitzApi
                 if (api == null || key.isBlank()) {
@@ -564,5 +585,6 @@ class SettingsViewModel(
 
     companion object {
         private const val UNKNOWN_ERROR = "Unbekannter Fehler"
+        private const val OFFLINE_MODE_UNAVAILABLE = "Im dauerhaften Offline-Modus nicht verfügbar"
     }
 }

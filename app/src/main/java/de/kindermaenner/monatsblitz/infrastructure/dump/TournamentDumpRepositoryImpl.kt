@@ -51,7 +51,8 @@ class TournamentDumpRepositoryImpl(
                     rufname = player.rufname,
                     hasLeft = ref?.hasLeft ?: false,
                     points = ref?.points,
-                    rank = ref?.rank
+                    rank = ref?.rank,
+                    isLocal = player.isLocal
                 )
             }
 
@@ -145,17 +146,17 @@ class TournamentDumpRepositoryImpl(
             val dump = json.decodeFromString<TournamentDumpDto>(jsonContent)
             val tournamentId = dump.tournamentId
 
-            val localPlayerMap = restorePlayers(dump.players)
+            val localPlayerMap = restorePlayers(dump.players, dump.isLocalOnly)
             restoreTournamentEntity(dump)
             restoreTournamentPlayers(tournamentId, dump.players, localPlayerMap)
-            val gameCount = restoreGames(tournamentId, dump.games, localPlayerMap)
+            val gameCount = restoreGames(tournamentId, dump.games, localPlayerMap, dump.isLocalOnly)
 
             Log.i(TAG, "Turnier $tournamentId erfolgreich aus Dump wiederhergestellt ($gameCount Partien)")
             tournamentId
         }
     }
 
-    private suspend fun restorePlayers(dumpPlayers: List<DumpPlayerDto>): Map<Long, Long> {
+    private suspend fun restorePlayers(dumpPlayers: List<DumpPlayerDto>, isLocalOnlyTournament: Boolean): Map<Long, Long> {
         val localPlayerMap = mutableMapOf<Long, Long>()
         dumpPlayers.forEach { dumpPlayer ->
             val existing = database.playerDao().findPlayersByName(dumpPlayer.vorname, dumpPlayer.name).firstOrNull()
@@ -165,12 +166,15 @@ class TournamentDumpRepositoryImpl(
                 }
                 existing.id
             } else {
+                val shouldStayLocal = dumpPlayer.isLocal || (isLocalOnlyTournament && dumpPlayer.remoteId == null)
                 database.playerDao().insert(
                     PlayerEntity(
                         remoteId = dumpPlayer.remoteId,
                         vorname = dumpPlayer.vorname,
                         name = dumpPlayer.name,
-                        rufname = dumpPlayer.rufname ?: ""
+                        rufname = dumpPlayer.rufname ?: "",
+                        isLocal = shouldStayLocal,
+                        dirty = !shouldStayLocal && dumpPlayer.remoteId == null
                     )
                 )
             }
@@ -193,7 +197,7 @@ class TournamentDumpRepositoryImpl(
             isLocalOnly = dump.isLocalOnly,
             countsForRanking = dump.countsForRanking,
             label = dump.label,
-            dirty = true
+            dirty = !dump.isLocalOnly
         )
         if (existingTournament != null) {
             database.tournamentDao().update(tournamentEntity)
@@ -225,7 +229,8 @@ class TournamentDumpRepositoryImpl(
     private suspend fun restoreGames(
         tournamentId: Long,
         dumpGames: List<DumpGameDto>,
-        localPlayerMap: Map<Long, Long>
+        localPlayerMap: Map<Long, Long>,
+        isLocalOnlyTournament: Boolean = false
     ): Int {
         val gameEntities = dumpGames.mapNotNull { dumpGame ->
             val p1 = localPlayerMap[dumpGame.player1Id] ?: return@mapNotNull null
@@ -239,7 +244,7 @@ class TournamentDumpRepositoryImpl(
                 player2Id = p2,
                 leg = dumpGame.leg,
                 result = result,
-                dirty = true
+                dirty = !isLocalOnlyTournament
             )
         }
         if (gameEntities.isNotEmpty()) {

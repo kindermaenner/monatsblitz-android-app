@@ -730,10 +730,11 @@ class TournamentDumpRepositoryImplTest {
         assertTrue(result.isSuccess)
 
         coVerify {
-            playerDao.insert(match { it.vorname == "Thomas" && it.name == "Weber" && it.rufname == "" })
-            tournamentDao.insert(match { it.id == 88L && it.rounds == 2 && it.date == LocalDate.now() && it.isLocalOnly })
+            playerDao.insert(match { it.vorname == "Thomas" && it.name == "Weber" && it.rufname == "" && it.isLocal && !it.dirty })
+            tournamentDao.insert(match { it.id == 88L && it.rounds == 2 && it.date == LocalDate.now() && it.isLocalOnly && !it.dirty })
             gameDao.upsertAll(match { games ->
                 games.size == 2 &&
+                    games.none { it.dirty } &&
                     games.any { it.leg == 1 && it.result == GameResult.Win && it.player1Id == 101L && it.player2Id == 102L } &&
                     games.any { it.leg == 2 && it.result == GameResult.Remis && it.player1Id == 101L && it.player2Id == 102L }
             })

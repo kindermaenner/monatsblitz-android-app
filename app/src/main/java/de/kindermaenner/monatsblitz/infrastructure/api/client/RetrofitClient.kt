@@ -9,7 +9,7 @@ import retrofit2.Retrofit
 
 object RetrofitClient {
 
-    const val DEFAULT_BASE_URL = "https://dynamic.monatsblitz.local/wp-json/monatsblitz/v1/"
+    const val DEFAULT_BASE_URL = "https://dynamic.monatsblitz.invalid/wp-json/monatsblitz/v1/"
 
     private val json = Json {
         ignoreUnknownKeys = true

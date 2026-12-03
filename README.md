@@ -58,3 +58,11 @@ The motivation and overall project context are documented in the [Monatsblitz Wo
 *   **Architecture:** Clean Architecture with a strict separation of UI, Domain, and Infrastructure layers.
 *   **Persistence:** **Room** for structured data and **Jetpack DataStore** for session management.
 *   **Networking:** Retrofit for REST API communication.
+
+## Privacy Policy
+Die Datenschutzerklärung der App findest du in [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
+
+## License
+Dieses Projekt steht unter der [PolyForm Noncommercial License 1.0.0](LICENSE) (frei für nicht-kommerzielle Zwecke, Vereine und Privatgebrauch; kommerzielle Nutzung und Verkauf sind ausgeschlossen).
+
+Required Notice: Copyright 2026 kindermaenner (https://kindermaenner.de)

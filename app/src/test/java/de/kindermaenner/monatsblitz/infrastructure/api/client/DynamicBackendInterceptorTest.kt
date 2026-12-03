@@ -28,7 +28,7 @@ class DynamicBackendInterceptorTest {
         )
 
         val request = Request.Builder()
-            .url("https://dynamic.monatsblitz.local/wp-json/monatsblitz/v1/players")
+            .url("https://dynamic.monatsblitz.invalid/wp-json/monatsblitz/v1/players")
             .build()
 
         val chain = mockk<Interceptor.Chain>()
@@ -52,7 +52,7 @@ class DynamicBackendInterceptorTest {
         )
 
         val request = Request.Builder()
-            .url("https://dynamic.monatsblitz.local/wp-json/monatsblitz/v1/games/42?limit=10")
+            .url("https://dynamic.monatsblitz.invalid/wp-json/monatsblitz/v1/games/42?limit=10")
             .build()
 
         val chain = mockk<Interceptor.Chain>()
@@ -74,14 +74,14 @@ class DynamicBackendInterceptorTest {
         )
 
         val request = Request.Builder()
-            .url("https://dynamic.monatsblitz.local/wp-json/monatsblitz/v1/players")
+            .url("https://dynamic.monatsblitz.invalid/wp-json/monatsblitz/v1/players")
             .build()
 
         val chain = mockk<Interceptor.Chain>()
         every { chain.request() } returns request
         every { chain.proceed(any()) } answers {
             val intercepted = arg<Request>(0)
-            assertEquals("https://dynamic.monatsblitz.local/wp-json/monatsblitz/v1/players", intercepted.url.toString())
+            assertEquals("https://dynamic.monatsblitz.invalid/wp-json/monatsblitz/v1/players", intercepted.url.toString())
             mockk<Response>()
         }
 
@@ -96,7 +96,7 @@ class DynamicBackendInterceptorTest {
         )
 
         val request = Request.Builder()
-            .url("https://dynamic.monatsblitz.local/custom-endpoint/ping")
+            .url("https://dynamic.monatsblitz.invalid/custom-endpoint/ping")
             .build()
 
         val chain = mockk<Interceptor.Chain>()
@@ -118,14 +118,14 @@ class DynamicBackendInterceptorTest {
         )
 
         val request = Request.Builder()
-            .url("https://dynamic.monatsblitz.local/wp-json/monatsblitz/v1/players")
+            .url("https://dynamic.monatsblitz.invalid/wp-json/monatsblitz/v1/players")
             .build()
 
         val chain = mockk<Interceptor.Chain>()
         every { chain.request() } returns request
         every { chain.proceed(any()) } answers {
             val intercepted = arg<Request>(0)
-            assertEquals("https://dynamic.monatsblitz.local/wp-json/monatsblitz/v1/players", intercepted.url.toString())
+            assertEquals("https://dynamic.monatsblitz.invalid/wp-json/monatsblitz/v1/players", intercepted.url.toString())
             assertEquals("key-123", intercepted.header("X-MB-Key"))
             mockk<Response>()
         }

@@ -152,7 +152,6 @@ fun SettingsScreen(
     val barcodeScanner = remember(context) {
         val options = GmsBarcodeScannerOptions.Builder()
             .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-            .enableAutoZoom()
             .build()
         GmsBarcodeScanning.getClient(context, options)
     }

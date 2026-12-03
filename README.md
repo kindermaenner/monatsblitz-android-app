@@ -60,9 +60,9 @@ The motivation and overall project context are documented in the [Monatsblitz Wo
 *   **Networking:** Retrofit for REST API communication.
 
 ## Privacy Policy
-Die Datenschutzerklärung der App findest du in [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
+The app's privacy policy (German & English) is available in [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
 
 ## License
-Dieses Projekt steht unter der [PolyForm Noncommercial License 1.0.0](LICENSE) (frei für nicht-kommerzielle Zwecke, Vereine und Privatgebrauch; kommerzielle Nutzung und Verkauf sind ausgeschlossen).
+This project is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE) (free for noncommercial use, clubs, and personal projects; commercial use and resale are excluded).
 
 Required Notice: Copyright 2026 kindermaenner (https://kindermaenner.de)

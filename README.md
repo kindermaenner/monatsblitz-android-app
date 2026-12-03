@@ -59,9 +59,6 @@ The motivation and overall project context are documented in the [Monatsblitz Wo
 *   **Persistence:** **Room** for structured data and **Jetpack DataStore** for session management.
 *   **Networking:** Retrofit for REST API communication.
 
-## Privacy Policy
-The app's privacy policy (German & English) is available in [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
-
 ## License
 This project is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE) (free for noncommercial use, clubs, and personal projects; commercial use and resale are excluded).
 

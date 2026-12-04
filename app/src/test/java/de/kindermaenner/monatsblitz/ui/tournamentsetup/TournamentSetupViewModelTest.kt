@@ -1273,4 +1273,57 @@ class TournamentSetupViewModelTest {
         assertNull(viewModel.uiState.value.deletingPlayer)
         assertFalse(viewModel.uiState.value.selectedPlayerIds.contains(7L))
     }
+
+    @Test
+    fun `rapid double-tap on createTournament executes createTournamentUseCase only once`() = runTest {
+        val p1 = Player(1L, "A", "Alice")
+        val p2 = Player(2L, "B", "Bob")
+        coEvery { playerRepository.observePlayers() } returns flowOf(listOf(p1, p2))
+
+        val gate = kotlinx.coroutines.CompletableDeferred<Tournament>()
+        coEvery { createTournamentUseCase.invoke(any(), any(), any(), any(), any(), any(), any()) } coAnswers { gate.await() }
+
+        val viewModel = TournamentSetupViewModel(playerRepository, createTournamentUseCase, addPlayerUseCase)
+        advanceUntilIdle()
+
+        viewModel.onModeChanged(GameMode.BLITZ_5_0)
+        viewModel.onPlayerChecked(1L, true)
+        viewModel.onPlayerChecked(2L, true)
+
+        // Rapid double-tap while first creation is still in flight
+        viewModel.createTournament()
+        viewModel.createTournament()
+
+        gate.complete(Tournament(id = 42L, mode = GameMode.BLITZ_5_0, date = LocalDate.now(), rounds = 1, players = listOf(p1, p2)))
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            createTournamentUseCase.invoke(any(), any(), any(), any(), any(), any(), any())
+        }
+    }
+
+    @Test
+    fun `rapid double-tap on addNewPlayer executes addPlayerUseCase only once`() = runTest {
+        coEvery { playerRepository.observePlayers() } returns flowOf(emptyList())
+
+        val gate = kotlinx.coroutines.CompletableDeferred<Player>()
+        coEvery { addPlayerUseCase.invoke("Max", "Mustermann", any(), any()) } coAnswers { gate.await() }
+
+        val viewModel = TournamentSetupViewModel(playerRepository, createTournamentUseCase, addPlayerUseCase)
+        advanceUntilIdle()
+
+        viewModel.onShowAddPlayerDialog(true)
+        viewModel.onNewPlayerNameChanged("Max", "Mustermann")
+
+        // Rapid double-tap while first addNewPlayer is still suspended
+        viewModel.addNewPlayer()
+        viewModel.addNewPlayer()
+
+        gate.complete(Player(99L, "Mustermann", "Max"))
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            addPlayerUseCase.invoke("Max", "Mustermann", any(), any())
+        }
+    }
 }

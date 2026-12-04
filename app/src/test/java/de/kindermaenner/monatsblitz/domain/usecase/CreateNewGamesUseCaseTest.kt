@@ -63,4 +63,54 @@ class CreateNewGamesUseCaseTest {
         val singlePlayerDoubleRound = useCase(listOf(Player(1, "A", "A")), 2)
         assertEquals(0, singlePlayerDoubleRound.size)
     }
+
+    @Test
+    fun `invoke satisfies round-robin invariants for even and odd player counts across 1 and 2 rounds`() {
+        val groupSizes = listOf(2, 3, 4, 8, 9)
+
+        for (playerCount in groupSizes) {
+            val group = (1L..playerCount.toLong()).map { id ->
+                Player(id = id, name = "Nachname$id", vorname = "Vorname$id")
+            }
+
+            for (rounds in listOf(1, 2)) {
+                val games = useCase(group, rounds)
+                val expectedGameCount = (playerCount * (playerCount - 1) / 2) * rounds
+
+                assertEquals(
+                    "Unexpected game count for $playerCount players and $rounds rounds",
+                    expectedGameCount,
+                    games.size
+                )
+
+                // No player plays against themselves
+                assertEquals(
+                    "Self-play found for $playerCount players",
+                    0,
+                    games.count { it.player1Id == it.player2Id }
+                )
+
+                // No duplicate pairings within the same leg
+                val uniquePairings = games.map {
+                    Triple(minOf(it.player1Id, it.player2Id), maxOf(it.player1Id, it.player2Id), it.leg)
+                }.toSet()
+                assertEquals(
+                    "Duplicate pairings found for $playerCount players and $rounds rounds",
+                    expectedGameCount,
+                    uniquePairings.size
+                )
+
+                // Every player has exactly (n - 1) * rounds games
+                val expectedPerPlayer = (playerCount - 1) * rounds
+                for (player in group) {
+                    val count = games.count { it.player1Id == player.id || it.player2Id == player.id }
+                    assertEquals(
+                        "Player ${player.id} has wrong game count for $playerCount players, $rounds rounds",
+                        expectedPerPlayer,
+                        count
+                    )
+                }
+            }
+        }
+    }
 }

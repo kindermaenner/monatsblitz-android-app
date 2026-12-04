@@ -661,4 +661,158 @@ class TournamentLifecycleRoomIntegrationTest {
             org.junit.Assert.assertNull(p.remoteId)
         }
     }
+
+    @Test
+    fun `result correction on already synced game recalculates rankings and retries sync without duplicates`() = runTest {
+        val p1 = insertPlayer("Anna", "Berg", remoteId = 401L)
+        val p2 = insertPlayer("Bernd", "Klein", remoteId = 402L)
+        val p3 = insertPlayer("Clara", "Wolf", remoteId = 403L)
+        val players = listOf(p1, p2, p3)
+        val initialGames = CreateNewGamesUseCase()(players, rounds = 1)
+
+        val created = repository.createTournament(
+            NewTournament(
+                mode = GameMode.BLITZ_5_0,
+                date = LocalDate.of(2026, 12, 5),
+                rounds = 1,
+                players = players,
+                games = initialGames
+            )
+        )
+        db.tournamentDao().updateTournamentRemoteId(created.id, 900)
+
+        // 1. Enter initial results: p1 beats p2, p1 beats p3, p2 beats p3 -> p1=2.0, p2=1.0, p3=0.0
+        repository.updateGameResult(created.id, p1.id, p2.id, leg = 1, result = GameResult.Win)
+        repository.updateGameResult(created.id, p1.id, p3.id, leg = 1, result = GameResult.Win)
+        repository.updateGameResult(created.id, p2.id, p3.id, leg = 1, result = GameResult.Win)
+
+        coEvery { api.createGames(any()) } returns de.kindermaenner.monatsblitz.infrastructure.api.dto.CreateGamesResponseDto(
+            success = true,
+            count = 3,
+            items = listOf(
+                de.kindermaenner.monatsblitz.infrastructure.api.dto.GameSyncResponseItemDto(success = true, gameId = 8001),
+                de.kindermaenner.monatsblitz.infrastructure.api.dto.GameSyncResponseItemDto(success = true, gameId = 8002),
+                de.kindermaenner.monatsblitz.infrastructure.api.dto.GameSyncResponseItemDto(success = true, gameId = 8003)
+            )
+        )
+
+        repository.syncDirtyGames()
+        assertEquals(0, db.gameDao().getDirtyGamesForTournament(created.id).size)
+
+        val rankingsUseCase = CreateTournamentRankingsUseCase(repository)
+        rankingsUseCase(repository.getTournamentById(created.id)!!)
+        val initialRanking = repository.observeTournamentRanking(created.id).first()
+        assertEquals(listOf(p1.id, p2.id, p3.id), initialRanking.map { it.playerId })
+        assertEquals(listOf(2.0, 1.0, 0.0), initialRanking.map { it.points })
+
+        // 2. Correct already-synced game p1 vs p2 from Win to Loss -> p2=2.0, p1=1.0, p3=0.0
+        repository.updateGameResult(created.id, p1.id, p2.id, leg = 1, result = GameResult.Loss)
+
+        val dirtyAfterCorrection = db.gameDao().getDirtyGamesForTournament(created.id)
+        assertEquals(1, dirtyAfterCorrection.size)
+        assertEquals(GameResult.Loss, dirtyAfterCorrection.single().result)
+        assertEquals(8001L, dirtyAfterCorrection.single().remoteId)
+
+        rankingsUseCase(repository.getTournamentById(created.id)!!)
+        val correctedRanking = repository.observeTournamentRanking(created.id).first()
+        assertEquals(listOf(p2.id, p1.id, p3.id), correctedRanking.map { it.playerId })
+        assertEquals(listOf(2.0, 1.0, 0.0), correctedRanking.map { it.points })
+
+        // 3. First retry fails with network error -> game stays dirty, no duplicates in Room
+        coEvery { api.createGames(any()) } throws java.io.IOException("Connection reset")
+        val failedAttempt = runCatching { repository.syncDirtyGames() }
+        assertTrue(failedAttempt.isFailure)
+        assertEquals(1, db.gameDao().getDirtyGamesForTournament(created.id).size)
+        assertEquals(3, db.tournamentDao().getTournament(created.id)!!.games.size)
+
+        // 4. Second retry succeeds -> corrected result is uploaded and marked clean, still exact 3 games in Room
+        coEvery { api.createGames(any()) } returns de.kindermaenner.monatsblitz.infrastructure.api.dto.CreateGamesResponseDto(
+            success = true,
+            count = 1,
+            items = listOf(
+                de.kindermaenner.monatsblitz.infrastructure.api.dto.GameSyncResponseItemDto(success = true, gameId = 8001)
+            )
+        )
+        repository.syncDirtyGames()
+
+        assertEquals(0, db.gameDao().getDirtyGamesForTournament(created.id).size)
+        assertEquals(3, db.tournamentDao().getTournament(created.id)!!.games.size)
+        coVerify(atLeast = 1) {
+            api.createGames(
+                match { req ->
+                    req.tournamentId == 900 &&
+                        req.games.size == 1 &&
+                        req.games.single().player1Id == 401 &&
+                        req.games.single().player2Id == 402 &&
+                        req.games.single().result == "0:1"
+                }
+            )
+        }
+    }
+
+    @Test
+    fun `adoptRemoteTournament cancelled mid-flight leaves Room database untouched without partial data`() = runTest {
+        insertPlayer("Anna", "Berg", remoteId = 501L)
+        insertPlayer("Lukas", "Wolf", remoteId = 502L)
+
+        coEvery { api.getPlayers() } returns listOf(
+            PlayerDto(id = 501L, forename = "Anna", surname = "Berg"),
+            PlayerDto(id = 502L, forename = "Lukas", surname = "Wolf")
+        )
+        coEvery { api.getTournament(777) } returns TournamentDto(
+            id = 777,
+            date = "2026-12-06",
+            mode = "3+2",
+            roundCount = 1,
+            status = "open",
+            playerIds = listOf(501L, 502L)
+        )
+        val gamesGate = kotlinx.coroutines.CompletableDeferred<List<de.kindermaenner.monatsblitz.infrastructure.api.dto.GameDto>>()
+        coEvery { api.getGames(777) } coAnswers { gamesGate.await() }
+
+        val adoptJob = launch {
+            repository.adoptRemoteTournament(777)
+        }
+        advanceUntilIdle()
+        assertTrue("adoptRemoteTournament should still be suspended on getGames", adoptJob.isActive)
+
+        // Cancel takeover mid-flight
+        adoptJob.cancel()
+        adoptJob.join()
+
+        org.junit.Assert.assertNull(
+            "Cancelled takeover must not persist a partial tournament in Room",
+            db.tournamentDao().getTournamentByRemoteId(777)
+        )
+        coVerify(exactly = 0) { tournamentStorage.saveTournamentState(any(), any()) }
+    }
+
+    @Test
+    fun `adoptRemoteTournament failing on getTournament leaves existing Room tournament intact`() = runTest {
+        val p1 = insertPlayer("Anna", "Berg", remoteId = 601L)
+        val p2 = insertPlayer("Lukas", "Wolf", remoteId = 602L)
+        val existing = repository.createTournament(
+            NewTournament(
+                mode = GameMode.BLITZ_5_0,
+                date = LocalDate.of(2026, 12, 1),
+                rounds = 1,
+                players = listOf(p1, p2),
+                games = CreateNewGamesUseCase()(listOf(p1, p2), rounds = 1)
+            )
+        )
+        repository.updateGameResult(existing.id, p1.id, p2.id, leg = 1, result = GameResult.Win)
+
+        coEvery { api.getPlayers() } returns listOf(
+            PlayerDto(id = 601L, forename = "Anna", surname = "Berg"),
+            PlayerDto(id = 602L, forename = "Lukas", surname = "Wolf")
+        )
+        coEvery { api.getTournament(888) } throws java.io.IOException("Timeout")
+
+        val result = runCatching { repository.adoptRemoteTournament(888) }
+        assertTrue(result.isFailure)
+
+        org.junit.Assert.assertNull(db.tournamentDao().getTournamentByRemoteId(888))
+        val intact = repository.getTournamentById(existing.id)!!
+        assertEquals(GameResult.Win, intact.findGame(p1.id, p2.id, leg = 1)?.result)
+    }
 }

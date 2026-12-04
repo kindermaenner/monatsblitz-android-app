@@ -293,5 +293,43 @@ class RankingViewModelTest {
         assertEquals(listOf(10L, 20L, 30L), rows.map { it.playerId })
         assertEquals(listOf("Andy", "Thomas W.", "Thomas B. (z)"), rows.map { it.name })
     }
+
+    @Test
+    fun `rapid double-tap on finalizeTournament executes finalizeTournamentUseCase only once`() = runTest {
+        val tournamentId = 300L
+        val finalizeTournamentUseCase = mockk<FinalizeTournamentUseCase>()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        io.mockk.coEvery { finalizeTournamentUseCase(tournamentId) } coAnswers { gate.await() }
+
+        val rankingItems = listOf(TournamentRankingItem(playerId = 1, name = "Alice Meier", points = 1.0, rank = 1))
+        val p1 = Player(1, "Meier", "Alice")
+        val p2 = Player(2, "Mueller", "Bob")
+        val tournament = Tournament(
+            id = tournamentId,
+            mode = GameMode.BLITZ_5_0,
+            date = LocalDate.of(2026, 12, 2),
+            rounds = 1,
+            players = listOf(p1, p2),
+            games = mapOf(1L to Game(1L, 1L, 2L, 1, GameResult.Win))
+        )
+
+        every { tournamentRepository.observeTournamentRanking(tournamentId) } returns flowOf(rankingItems)
+        every { tournamentRepository.observeTournament(tournamentId) } returns flowOf(tournament)
+
+        val viewModel = RankingViewModel(tournamentId, tournamentRepository, finalizeTournamentUseCase)
+
+        // Rapid double-tap while first finalization is still in flight
+        viewModel.finalizeTournament()
+        viewModel.finalizeTournament()
+
+        assertTrue((viewModel.uiState.value as RankingUiState.Ready).isFinalizing)
+
+        gate.complete(Unit)
+
+        val finalState = viewModel.uiState.value as RankingUiState.Ready
+        assertEquals(false, finalState.isFinalizing)
+        assertTrue(finalState.isFinalized)
+        io.mockk.coVerify(exactly = 1) { finalizeTournamentUseCase(tournamentId) }
+    }
 }
 

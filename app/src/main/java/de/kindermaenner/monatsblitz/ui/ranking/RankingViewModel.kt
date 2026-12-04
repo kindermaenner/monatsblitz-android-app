@@ -142,8 +142,8 @@ class RankingViewModel(
             return
         }
 
+        _uiState.value = currentState.copy(isFinalizing = true, finalizeError = null)
         viewModelScope.launch {
-            _uiState.value = currentState.copy(isFinalizing = true, finalizeError = null)
             try {
                 finalizeTournamentUseCase(tournamentId)
                 _uiState.value = (_uiState.value as? RankingUiState.Ready)?.copy(

@@ -63,6 +63,7 @@ class TournamentSetupViewModel(
     val snackbarEvent = _snackbarEvent.asSharedFlow()
 
     private var hasPreselectedMode = false
+    private var isAddingPlayer = false
 
     init {
         viewModelScope.launch {
@@ -406,19 +407,20 @@ class TournamentSetupViewModel(
     }
 
     private fun executeCreateTournament() {
-        viewModelScope.launch {
-            val state = uiState.value
+        val state = uiState.value
+        if (state.isLoading) return
 
-            val players = state.players.filter {
-                it.id in state.selectedPlayerIds
-            }
-            val mode = state.selectedMode ?: return@launch
-            _uiState.update {
-                it.copy(
-                    isLoading = true,
-                    loadingMessage = "Turnier wird vorbereitet…"
-                )
-            }
+        val players = state.players.filter {
+            it.id in state.selectedPlayerIds
+        }
+        val mode = state.selectedMode ?: return
+        _uiState.update {
+            it.copy(
+                isLoading = true,
+                loadingMessage = "Turnier wird vorbereitet…"
+            )
+        }
+        viewModelScope.launch {
             try {
                 val effectiveLocalOnly = state.isLocalOnly || state.isStandaloneOffline || !state.isServerConfigured
                 val tournament = createTournamentUseCase.invoke(
@@ -451,6 +453,7 @@ class TournamentSetupViewModel(
     }
 
     fun addNewPlayer() {
+        if (isAddingPlayer) return
         val state = uiState.value
         val vorname = state.newPlayerVorname.trim()
         val name = state.newPlayerName.trim()
@@ -458,6 +461,7 @@ class TournamentSetupViewModel(
         if (vorname.isBlank() || name.isBlank()) return
 
         val isLocalPlayer = state.newPlayerIsLocal || state.isLocalOnly || state.isStandaloneOffline || !state.isServerConfigured
+        isAddingPlayer = true
 
         viewModelScope.launch {
             try {
@@ -473,6 +477,8 @@ class TournamentSetupViewModel(
                 _uiState.update {
                     it.copy(addPlayerError = e.message?.takeIf { msg -> msg.isNotBlank() } ?: e.javaClass.simpleName)
                 }
+            } finally {
+                isAddingPlayer = false
             }
         }
     }

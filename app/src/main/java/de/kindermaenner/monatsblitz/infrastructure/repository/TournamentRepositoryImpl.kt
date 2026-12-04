@@ -760,6 +760,7 @@ class TournamentRepositoryImpl(
                 }
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             Log.w(TAG, "adoptRemoteTournament: could not refresh players from server: ${e.message}", e)
         }
 
@@ -768,6 +769,7 @@ class TournamentRepositoryImpl(
         val remoteGames = try {
             api.getGames(remoteTournamentId)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             Log.e(TAG, "adoptRemoteTournament: could not fetch games: ${e.message}", e)
             emptyList()
         }

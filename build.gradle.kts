@@ -1,3 +1,7 @@
+import org.gradle.api.attributes.Category
+import org.gradle.api.attributes.Usage
+import org.gradle.api.attributes.java.TargetJvmEnvironment
+
 plugins {
     id("base")
     alias(libs.plugins.android.application) apply false
@@ -8,7 +12,18 @@ plugins {
     alias(libs.plugins.kover)
 }
 
-val plantumlConfig: Configuration = configurations.create("plantumlConfig")
+val plantumlConfig: Configuration = configurations.create("plantumlConfig") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+        attribute(
+            TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE,
+            objects.named(TargetJvmEnvironment.STANDARD_JVM)
+        )
+    }
+}
 
 dependencies {
     plantumlConfig(libs.plantuml)

@@ -8,5 +8,7 @@ data class CrashReportEntry(
 
 interface DiagnosticsProvider {
     fun getCrashReports(): List<CrashReportEntry>
+    fun getCrashReportCount(): Int = getCrashReports().size
+    fun clearCrashReports(): Int = 0
     fun collectRecentLogs(): String
 }

@@ -31,10 +31,10 @@ Der Ablauf bei einer Ergebniseingabe verbindet verzögerungsfreie lokale Persist
 [CrosstableViewModel]
    │
    ├────────────────────────────────────────────────┐
-   │ (sofort, synchron zur UI)                      │ (asynchron in viewModelScope)
+   │ (sofort, synchron zur UI)                      │ (asynchron im Application-Scope)
    ▼                                                ▼
-[SetGameResultUseCase]                     [TournamentSyncManager]
-   │                                                │
+[SetGameResultUseCase]                     [TournamentSyncManager] ◄── [NetworkSyncObserver]
+   │                                                │                   (bei Netzrückkehr)
    │ 3. Partiestand lokal speichern                 │ 4. triggerSync()
    ▼    (dirty = 1)                                 │    syncStatus = SYNCING
 [Room DB: games]                                    │

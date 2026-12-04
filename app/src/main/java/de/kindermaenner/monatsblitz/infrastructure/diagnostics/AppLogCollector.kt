@@ -15,7 +15,7 @@ object AppLogCollector {
         pattern = """(?i)\b(api[_-]?key|maintenance[_-]?api[_-]?key|token|password)\s*[:=]\s*([^\s&,;}\]]+)"""
     )
     private val bearerRegex = Regex(
-        pattern = """(?i)\bBearer\s+[A-Za-z0-9\-._~+/]+=*"""
+        pattern = """(?i)\bBearer\s+[a-z0-9\-._~+/]+=*"""
     )
 
     fun redactSensitiveData(rawText: String): String {

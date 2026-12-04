@@ -20,5 +20,5 @@ MA -> App : <<create>>
 activate App
 App -> Nav : <<render>>
 activate Nav
-Nav -> Nav : Navigiere zu startDestination\n(Setup oder Crosstable)
+Nav -> Nav : Navigiere zu startDestination\n(Settings, TournamentSetup oder Crosstable)
 @enduml

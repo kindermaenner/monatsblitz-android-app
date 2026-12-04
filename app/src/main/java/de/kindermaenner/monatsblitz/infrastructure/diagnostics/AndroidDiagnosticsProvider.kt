@@ -17,5 +17,11 @@ class AndroidDiagnosticsProvider(
             )
         }
 
+    override fun getCrashReportCount(): Int =
+        CrashReportStore.getCrashReportCount(context)
+
+    override fun clearCrashReports(): Int =
+        CrashReportStore.clearCrashReports(context)
+
     override fun collectRecentLogs(): String = AppLogCollector.collectRecentLogs()
 }

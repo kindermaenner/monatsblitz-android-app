@@ -84,11 +84,11 @@ Auf Basis der Abstimmung für Release 1 ergibt sich folgendes Bild:
 
 ---
 
-### 2.4 Spielerverwaltung & Namenseindeutigkeit
+### 2.5 Spielerverwaltung & Namenseindeutigkeit
 
 * **Referenz App-Spezifikation:** [01-FunctionalRequirements.md §1.2 Phase 1](./specs/01-FunctionalRequirements.md#phase-1-turniervorbereitung-setup), [02-TechnicalRequirements.md §2.1](./specs/02-TechnicalRequirements.md#21-domain-modell-player)
-* **Status im WP-Plugin:** Tabellenschema besitzt `UNIQUE KEY unique_player_name (forename, surname)`.
-* **Handlungsbedarf:** Keiner. Namensdopplungen werden serverseitig abgewiesen. Status: **OK**.
+* **Status im WP-Plugin:** Spieler können über `GET /players`, `POST /player`, `PUT /player/{id}` und `DELETE /player/{id}` (Admin) inkl. `rufname` verwaltet werden; Duplikate werden serverseitig abgewiesen.
+* **Handlungsbedarf:** Keiner. Status: **OK**.
 
 ---
 
@@ -96,18 +96,26 @@ Auf Basis der Abstimmung für Release 1 ergibt sich folgendes Bild:
 
 | Endpunkt | Methode | WP-Plugin (Ist) | Android-App Anforderung (V1) | Umsetzungsstatus (V1) |
 | :--- | :---: | :--- | :--- | :---: |
-| `/players` | `GET` | Liefert alle Spieler (`id`, `forename`, `surname`) | Spielerliste für Teilnehmerauswahl | **Erledigt / OK** |
-| `/player` | `POST` | Erstellt Spieler (`forename`, `surname`), weist Duplikate ab | Spieler-Neuanlage mit Namenseindeutigkeit | **Erledigt / OK** |
-| `/tournaments` | `GET` | Liefert alle Turniere inkl. `status`, ISO-`date` und `date_formatted` | Liste inkl. Status zur Feststellung offener Turniere | **Erledigt** |
-| `/tournament/{id}` | `GET` | Liefert Turnierdetails inkl. `status`, ISO-`date` und `date_formatted` | Details zur Prüfung, ob Turnier `open` oder `finalized` ist | **Erledigt** |
-| `/tournament` | `POST` | Erstellt Turnier (`date`, `mode`, `round_count`) mit Status `open` | Startet Turnier-Setup | **Erledigt** |
-| `/game` | `POST`/`PUT` | Speichert/Aktualisiert Spiele; blockiert wenn Status `finalized` (HTTP 403) | Speichert Spiele; schreibgeschützt nach Abschluss | **Erledigt** |
-| `/games/{tournament_id}` | `GET` | Liefert alle Spiele eines Turniers | Liefert Spiele zur Ansicht / Abgleich | **Erledigt / OK** |
-| `/result` | `POST` | Speichert Ergebnisse; blockiert wenn Status `finalized` (HTTP 403) | Speichert Gesamtergebnisse; schreibgeschützt nach Abschluss | **Erledigt** |
-| `/results/{tournament_id}` | `GET` | Liefert Ergebnisse eines Turniers | Liefert Ranking/Ergebnisse | **Erledigt / OK** |
-| `/finalize` | `POST` | Erstellt WP-Post und setzt Status auf `finalized` | Finalisiert Turnier und sperrt weitere Änderungen | **Erledigt** |
+| `/players` | `GET` | Liefert alle Spieler (`id`, `forename`, `surname`, `rufname`, `last_participated`) | Spielerliste für Teilnehmerauswahl & Aktivitätsfilter | **Erledigt / OK** |
+| `/player` | `POST` | Erstellt Spieler (`forename`, `surname`, `rufname`), weist Duplikate ab | Spieler-Neuanlage mit Namenseindeutigkeit | **Erledigt / OK** |
+| `/player/{id}` | `PUT` | Aktualisiert `forename`, `surname`, `rufname` (HTTP 409 bei Duplikat) | Spielerdaten jederzeit bearbeiten | **Erledigt / OK** |
+| `/player/{id}` | `DELETE` | Löscht unreferenzierten Spieler (`X-MB-Maintenance-Key`, HTTP 409 falls referenziert) | Online-Spieler im Admin-Modus löschen | **Erledigt / OK** |
+| `/modes` | `GET` | Liefert alle Modi (`id`, `name`) | Dynamischer Modus-Katalog | **Erledigt / OK** |
+| `/mode` | `POST` | Legt neuen Modus an | Dauerhafte Modi aus App anlegen | **Erledigt / OK** |
+| `/tournaments` | `GET` | Liefert alle Turniere inkl. `status`, ISO-`date`, `player_ids`, `withdrawn_player_ids`, `label`, `counts_for_ranking` | Offene Turniere erkennen & Modus-Rotation | **Erledigt / OK** |
+| `/tournament/{id}` | `GET` | Liefert Turnierdetails inkl. `status`, `player_ids`, `withdrawn_player_ids` | Statusprüfung & Turnierübernahme bei Gerätewechsel | **Erledigt / OK** |
+| `/tournament` | `POST` | Erstellt Turnier (`date`, `mode`, `round_count`, `label`, `counts_for_ranking`, `confirm_parallel`, `player_ids`) | Startet Turnier-Setup & parallele Turniere | **Erledigt / OK** |
+| `/tournament/withdraw` | `POST` | Markiert Spieler als zurückgetreten (`has_left = 1`) | Vorzeitiger Rücktritt während des Turniers | **Erledigt / OK** |
+| `/tournament/player` | `POST` | Fügt Spieler nachträglich hinzu | Nachmelden im laufenden Turnier | **Erledigt / OK** |
+| `/game` | `POST`/`PUT` | Speichert/Aktualisiert Spiele (Batch-Upsert); blockiert wenn `finalized` (HTTP 403) | Live-Sync der Partien; schreibgeschützt nach Abschluss | **Erledigt / OK** |
+| `/games/{tournament_id}` | `GET` | Liefert alle Spiele eines Turniers | Turnierübernahme bei Gerätewechsel | **Erledigt / OK** |
+| `/result` | `POST` | Speichert Ergebnisse; blockiert wenn `finalized` (HTTP 403) | Gesamtergebnisse bei Finalisierung | **Erledigt / OK** |
+| `/results/{tournament_id}` | `GET` | Liefert Ergebnisse eines Turniers | Optionaler Lesezugriff | **Erledigt / OK** |
+| `/finalize` | `POST` | Erstellt WP-Post und setzt Status auf `finalized` | Finalisiert Turnier und sperrt weitere Änderungen | **Erledigt / OK** |
 | `/buildYearPage` | `POST` | Baut statische Jahresseite | Serverseitig (automatisch bei `/finalize`) | **Erledigt / OK** |
-| `/recreatePosts` | `POST` | Baut alle Posts neu auf | Wartungs-Endpunkt im Backend | **Erledigt / OK** |
+| `/auth/verify` | `GET` | Verifiziert `X-MB-Maintenance-Key` | Admin-Modus in Einstellungen freischalten | **Erledigt / OK** |
+| `/tournament/reopen` | `POST` | Öffnet abgeschlossenes Turnier wieder (`X-MB-Maintenance-Key`) | Admin-Funktion in Einstellungen | **Erledigt / OK** |
+| `/recreatePosts` | `POST` | Baut alle Posts neu auf (`X-MB-Maintenance-Key`) | Admin-Funktion in Einstellungen | **Erledigt / OK** |
 
 ---
 

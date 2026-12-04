@@ -9,8 +9,8 @@ Um die Navigation innerhalb der App zu standardisieren und das Nutzererlebnis be
 ## Entscheidung
 Wir führen die **Jetpack Navigation Component** als zentralen Hosting-Mechanismus ein.
 *   **Typsicherheit:** Nutzung von `@Serializable` Routen-Definitionen.
-*   **Splash Screen:** Nutzung der offiziellen `androidx.core:core-splashscreen` Bibliothek, um den Startvorgang (Ermittlung der Startseite aus dem DataStore) zu maskieren.
-*   **Zentrales Hosting:** `AppNavHost` übernimmt die Kontrolle über alle Screens. `MainActivity` dient nur noch als technischer Einstiegspunkt.
+*   **Splash Screen:** Nutzung der offiziellen `androidx.core:core-splashscreen` Bibliothek, um den Startvorgang (Ermittlung der Startseite aus `SettingsRepository` / `TournamentStorage`: `Settings` bei Erststart ohne Konfiguration, `Crosstable` bei aktivem offenem Turnier, sonst `TournamentSetup`) zu maskieren.
+*   **Zentrales Hosting:** `AppNavHost` übernimmt die Kontrolle über alle Screens (`TournamentSetup`, `Crosstable`, `Ranking`, `Settings`). `MainActivity` dient nur noch als technischer Einstiegspunkt.
 *   **Feature-orientiertes Naming:** Umstellung aller Komponenten auf Namen, die das Feature beschreiben (`TournamentSetup`, `Crosstable`, `Ranking`).
 
 ## Konsequenzen

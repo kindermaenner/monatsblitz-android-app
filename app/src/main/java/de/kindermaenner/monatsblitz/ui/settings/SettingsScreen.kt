@@ -1214,8 +1214,8 @@ internal fun RestoreConfirmDialog(
 private fun HelpAndFeedbackSection(serverUrl: String) {
     val context = LocalContext.current
     var crashReportCount by remember {
-        mutableStateOf(
-            de.kindermaenner.monatsblitz.infrastructure.diagnostics.CrashReportStore.getCrashReportCount(context)
+        androidx.compose.runtime.mutableIntStateOf(
+            de.kindermaenner.monatsblitz.ui.util.ErrorReportSender.getCrashReportCount()
         )
     }
 
@@ -1257,7 +1257,7 @@ private fun HelpAndFeedbackSection(serverUrl: String) {
         if (crashReportCount > 0) {
             TextButton(
                 onClick = {
-                    de.kindermaenner.monatsblitz.infrastructure.diagnostics.CrashReportStore.clearCrashReports(context)
+                    de.kindermaenner.monatsblitz.ui.util.ErrorReportSender.clearCrashReports()
                     crashReportCount = 0
                     android.widget.Toast.makeText(
                         context,

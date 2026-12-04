@@ -13,7 +13,7 @@ Wir etablieren ein asynchrones, nicht-blockierendes Hintergrund-Synchronisations
    Ergebniseingaben werden sofort in der lokalen Room-Datenbank gespeichert (`dirty = 1`). Die Benutzeroberfläche reagiert verzögerungsfrei.
 
 2. **Automatischer Hintergrund-Sync:**
-   Unmittelbar nach der lokalen Persistenz startet das `CrosstableViewModel` asynchron im `viewModelScope` den `TournamentSyncManager`.
+   Unmittelbar nach der lokalen Persistenz startet das `CrosstableViewModel` den `TournamentSyncManager`, der in einem eigenen Application-weiten `CoroutineScope(SupervisorJob() + Dispatchers.IO)` läuft (sodass Screen-Wechsel laufende Syncs nicht abbrechen). Zusätzlich stößt `NetworkSyncObserver` (`ConnectivityManager.NetworkCallback`) bei Netzrückkehr automatisch einen Sync an.
    * Parallele Sync-Aufrufe werden über eine `Mutex` serialisiert.
    * Der Sync löst Abhängigkeiten in fester Reihenfolge auf: Neue Spieler $\rightarrow$ Turnier $\rightarrow$ ausstehende Partien (`dirty = 1`).
    * Alle `dirty`-Partien werden gebatcht via `POST /game` übertragen.
@@ -22,12 +22,12 @@ Wir etablieren ein asynchrones, nicht-blockierendes Hintergrund-Synchronisations
    Das WordPress-Plugin (`CreateGameHandler.php`) prüft vor dem Anlegen einer Partie, ob die Paarung bereits existiert, und wechselt bei Bedarf auf ein Update. Dies verhindert MySQL Duplicate Key Errors bei Ergebnisänderungen im Status `open`.
 
 4. **Transparenter Live-Status (`SyncStatus`):**
-   * Die Kopfzeile (`TopAppBar`) zeigt ein dynamisches Status-Icon:
-     * `SYNCED`: Wolke mit Haken. Antippen zeigt "Bereits synchronisiert" (kein unnötiger Netzwerk-Traffic).
+   * Die Kopfzeile (`TopAppBar`) zeigt ein dynamisches Status-Icon (im lokalen/Offline-Modus ausgeblendet):
+     * `SYNCED`: Wolke mit Haken. Antippen zeigt „Bereits synchronisiert“ (kein unnötiger Netzwerk-Traffic).
      * `SYNCING`: Unaufdringlicher Ladekreis.
      * `FAILED`: Warnsymbol. Antippen löst gezielt einen manuellen Neuversuch aus.
      * `FINALIZED`: Schloss-Symbol; schaltet die Kreuztabelle in den Schreibschutz.
-   * Auf Zellebene markiert ein dezenter Punkt ungesyncte Partien (`dirty = 1`). Über `AppSettingsStorage` (DataStore) und einen Einstellungsbildschirm kann dieses Detail-Feature vom Benutzer gesteuert werden.
+   * Auf Zellebene markiert ein farbiger Punkt den Sync-Stand jeder erfassten Partie: **Orange/Terziär** bei `dirty = 1` (ausstehend) und **Grün** (`0xFF2E7D32`) bei `dirty = 0` (synchronisiert). Über `AppSettingsStorage` (`show_detailed_sync_indicators`) und den Einstellungsbildschirm kann dieses Detail-Feature vom Benutzer gesteuert werden.
 
 ## Konsequenzen
 * **Vorteile:**

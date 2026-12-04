@@ -11,11 +11,19 @@ Die Architektur erzwingt, dass die Datenbank der SSoT ist. Ein typischer Ablauf 
 Das Projekt nutzt kein DI-Framework wie Hilt oder Dagger. Stattdessen wird ein manueller `AppContainer` verwendet, der in der `Application`-Klasse initialisiert wird. ViewModels werden über spezifische `ViewModelFactory`-Klassen erzeugt, die ihre Abhängigkeiten aus dem `AppContainer` beziehen.
 
 ### 8.3 Persistenz-Konzept
-Die App nutzt zwei unterschiedliche Persistenz-Technologien je nach Anwendungsfall:
-*   **Room (SQLite):** Wird für strukturierte, relationale Daten verwendet (Spieler, Turniere, Games, Rankings, Modus-Katalog). Dies bildet die fachliche SSoT. Partien (`games`) werden kanonisch gespeichert (1 Datensatz pro Paarung und `leg` mit `player1Id < player2Id`).
-*   **Jetpack DataStore (Preferences):** Wird für einfache Schlüssel-Wert-Paare verwendet und ist physisch nach Lebenszyklus in zwei getrennte DataStore-Dateien unterteilt:
-    *   `tournament_state` (`TournamentStorage`): Speichert den kurzlebigen Zustand der aktuellen Turniersitzung (`tournament_id`, `finalized`) für die nahtlose Fortführung nach App-Neustarts. Beim Zurücksetzen (`resetAll()`) werden gezielt nur diese beiden Schlüssel entfernt.
-    *   `app_settings` (`AppSettingsStorage`): Speichert dauerhafte Benutzereinstellungen (z. B. `show_detailed_sync_status`) unabhängig vom Turnier-Lebenszyklus.
+Die App nutzt drei komplementäre Persistenz-Mechanismen je nach Anwendungsfall:
+*   **Room (SQLite, aktuell Version 12, explizite Migrationen 4→12 ohne destruktiven Fallback):** Strukturierte, relationale Daten (`players`, `tournaments`, `games`, `tournament_player_cross_ref`, `modes`) als fachliche SSoT. Partien werden kanonisch gespeichert (1 Datensatz pro Paarung und `leg` mit `player1Id < player2Id`).
+*   **Jetpack DataStore (Preferences):** Physisch nach Lebenszyklus in zwei getrennte DataStore-Dateien unterteilt:
+    *   `tournament_state` (`TournamentStorage`): Kurzlebiger Zustand der aktiven Turniersitzung (`tournament_id`, `tournament_finalized`). Beim Zurücksetzen (`resetAll()`) werden gezielt nur diese Schlüssel entfernt.
+    *   `app_settings` (`AppSettingsStorage`): Dauerhafte Benutzereinstellungen unabhängig vom Turnier-Lebenszyklus:
+        *   **Backend & Betriebsmodus:** `server_url`, `api_key`, `maintenance_api_key`, `standalone_offline_mode`.
+        *   **Darstellung & Auswahl:** `show_detailed_sync_indicators`, `use_short_player_names`, `prefer_rufname_as_short_name`, `player_sort_field`, `player_sort_order`, `active_players_cutoff_months`.
+        *   **Turnierstart & Modi:** `auto_adopt_open_tournament`, `mode_preselection_type`, `fixed_mode`, `rotation_modes`.
+        *   **Backup-Aufbewahrung:** `auto_cleanup_dumps`, `dump_retention_months`.
+*   **Dateispeicher & `FileProvider`:**
+    *   `filesDir/tournament_dumps/`: Lokale JSON-Turnier-Backups (`TournamentDumpRepositoryImpl`).
+    *   `filesDir/crash_reports/`: Lokale Absturzberichte (`CrashReportStore`).
+    *   `cacheDir/exports/` & `cacheDir/error_reports/`: Temporäre PDF-Exporte (`TournamentPdfGenerator`) und Diagnose-Anhänge (`monatsblitz-diagnose.txt`) für den System-Share-Sheet.
 
 ### 8.4 Eindeutigkeit von Spielernamen
 Es darf keine zwei Spieler mit identischer Kombination aus Vorname, Nachname und Rufname geben:
@@ -36,7 +44,7 @@ Um eine optimale User Experience ohne störende Wartezeiten und gleichzeitig ein
 1. **Automatischer Hintergrund-Sync (Auto-Sync):**
    * **Initialer Turnier-Sync beim Start:** Direkt beim Öffnen der Kreuztabelle (`checkInitialStatus`) prüft der `TournamentSyncManager`, ob das Turnier bereits auf dem Server existiert (`remoteId != null`). Ist es noch ungesynct (`remoteId == null`), wird sofort `triggerSync(tournamentId)` ausgeführt, sodass Turnier und zugeordnete Teilnehmer (`player_ids`) unmittelbar nach dem Start in der WordPress-Datenbank (`monatsblitz_tournaments` + `monatsblitz_tournament_players`) angelegt werden. Offene Initial-Partien (`GameResult.Open`) starten mit `dirty = false` und werden dabei noch nicht übertragen.
    * **Sofortige lokale Persistenz:** Jede Ergebniseingabe in der Kreuztabelle wird kanonisch (`player1Id < player2Id`) unmittelbar in SQLite (Room) gespeichert (`GameEntity.dirty = 1`, außer wenn eine noch nie synchronisierte Partie wieder auf `Open` gestellt wird). Die UI reagiert sofort und verzögerungsfrei (Optimistic UI / Offline-First).
-   * **Asynchroner Trigger:** Direkt nach dem lokalen Schreibzugriff stößt das `CrosstableViewModel` im Hintergrund (`viewModelScope`) den `TournamentSyncManager.triggerSync(tournamentId)` an. Die UI wird zu keinem Zeitpunkt blockiert.
+   * **Asynchroner Trigger:** Direkt nach dem lokalen Schreibzugriff stößt das `CrosstableViewModel` den `TournamentSyncManager.triggerSync(tournamentId)` an. Der `TournamentSyncManager` arbeitet in einem eigenen Application-weiten `CoroutineScope(SupervisorJob() + Dispatchers.IO)`, sodass laufende Syncs bei Screen-Wechseln nicht abgebrochen werden. Zusätzlich registriert `NetworkSyncObserver` einen `ConnectivityManager.NetworkCallback` und stößt bei Rückkehr der Netzwerkverbindung automatisch den Sync für ein offenes Turnier an.
 
 2. **Kaskadierendes Batching & Abhängigkeiten:**
    * Der `TournamentSyncManager` serialisiert parallele Sync-Anfragen über eine `Mutex`.
@@ -65,8 +73,8 @@ Um eine optimale User Experience ohne störende Wartezeiten und gleichzeitig ein
      * `FAILED`: Warnsymbol (`Icons.Default.SyncProblem`). **Ein Klick darauf löst gezielt einen manuellen Sync aus**.
      * `FINALIZED`: Schloss-Symbol (`Icons.Default.Lock`).
    * **Detaillierte Zellen-Indikatoren:**
-     * An Zellen mit ungespeichertem Status (`dirty = true`) wird in der oberen Ecke ein kleiner Punkt angezeigt. Sobald der Server den Empfang bestätigt, verschwindet der Punkt.
-     * **Konfigurierbar:** Über `AppSettingsStorage` (DataStore) und den Einstellungsbildschirm (`SettingsScreen`) kann dieser Detail-Indikator vom Benutzer ein- oder ausgeschaltet werden (Standard: aktiviert).
+     * An jeder Zelle mit erfasstem Ergebnis wird in der oberen Ecke ein kleiner Statuspunkt angezeigt: **Orange / Terziär** für noch nicht synchronisierte Änderungen (`dirty = true`) und **Grün** (`0xFF2E7D32`) für erfolgreich synchronisierte Partien (`dirty = false`). Im lokalen / Offline-Modus werden die Indikatoren ausgeblendet.
+     * **Konfigurierbar:** Über `AppSettingsStorage` (`show_detailed_sync_indicators`) und den Einstellungsbildschirm (`SettingsScreen`) kann dieser Detail-Indikator ein- oder ausgeschaltet werden (Standard: aktiviert).
 
 
 
@@ -83,3 +91,10 @@ Für die Turniermodi setzt die Architektur auf ein zweistufiges Konzept:
    * Über `SettingsScreen` konfigurierbar: `Keine`, `Fester Modus` oder `Rotation`.
    * Bei der Rotation ermittelt die App den nächsten Zyklusschritt anhand der jüngsten Turniere auf dem WordPress-Server (`GET /tournaments`). Hierdurch ist die Rotation absolut multi-device-fest.
    * One-Shot-Turniere werden bei der Bestimmung des letzten Modus automatisch ignoriert.
+
+### 8.8 Export, Backup, QR-Setup & Diagnose
+*   **PDF-Export:** `TournamentPdfExporter` (Domain) → `AndroidTournamentPdfExporter` / `TournamentPdfGenerator` (Infrastructure) erzeugt A4-PDFs via `android.graphics.pdf.PdfDocument` (Kopfdaten, Rangliste, Kreuztabelle(n) je Runde) und teilt sie via `FileProvider`.
+*   **Turnier-Backup (JSON-Dump & Restore):** Vor jeder Finalisierung erstellt `CreateTournamentDumpUseCase` automatisch ein vollständiges JSON-Backup; im Admin-Bereich lassen sich Dumps teilen und wiederherstellen (`TournamentDumpRepositoryImpl`).
+*   **QR-Code-Setup:** `GmsBarcodeScanning` liest den Konfigurations-QR-Code aus dem WordPress-Admin; `QrSetupParser` (`domain/util/`) parst JSON- oder URI-Payloads in `QrSetupConfig`.
+*   **Fehler- & Crash-Diagnose:** `CrashReportStore` (`UncaughtExceptionHandler`) und `AppLogCollector` werden über das Domain-Interface `DiagnosticsProvider` an `ErrorReportSender` angebunden, der E-Mail-Berichte samt Diagnose-Anhang (`monatsblitz-diagnose.txt`) erzeugt.
+*   **Architektur-Absicherung:** `ArchitectureLayerTest` prüft automatisch in den Unit-Tests, dass `domain/` keine `infrastructure`/`ui`/`android`/`retrofit2`-Imports und `ui/` keine `infrastructure`-Imports enthält.

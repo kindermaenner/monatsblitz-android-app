@@ -1,5 +1,5 @@
 # 7. Verteilungssicht
-Die Anwendung läuft als monolithische APK auf Android-Endgeräten. Die Kommunikation mit dem WordPress-Server erfolgt verschlüsselt via HTTPS und einem API-Key Header (`X-MB-Key`).
+Die Anwendung läuft als monolithische APK/AAB auf Android-Endgeräten (`usesCleartextTraffic="false"`). Die Kommunikation mit einem konfigurierbaren WordPress-Server (Setup per QR-Code oder Einstellungen) erfolgt verschlüsselt via HTTPS mit den Headern `X-MB-Key` und `X-MB-Api-Version: 1` (sowie `X-MB-Maintenance-Key` für geschützte Admin-Aktionen). Im Standalone-Offline-Modus erfolgt keinerlei Netzwerkkommunikation.
 
 ## Release und Verteilung
 Ein Tag `vX.Y.Z` löst [release.yml](../../.github/workflows/release.yml) aus. Der Workflow nutzt das zentrale Template `kindermaenner/ci-templates/.github/workflows/android-release.yml` und führt aus:

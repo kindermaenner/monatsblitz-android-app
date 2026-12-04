@@ -1,22 +1,23 @@
 @startuml
 autonumber
 participant "SyncPlayersUseCase" as UC
+participant "PlayerRepositoryImpl" as Repo
 participant "PlayerRemoteDataSource" as API
 database "PlayerDao (Room)" as DB
-participant "PlayerRepository" as Repo
 participant "UI / ViewModel" as UI
 
-UC -> API : getPlayers()
+UC -> Repo : syncPlayers()
+activate Repo
+Repo -> API : createPlayer / updatePlayer / getPlayers()
 activate API
-API --> UC : List<PlayerDto>
+API --> Repo : List<PlayerDto>
 deactivate API
 
-UC -> DB : insertAll(entities)
+Repo -> DB : upsert / prune deleted players
 activate DB
 DB --> Repo : <<trigger Flow update>>
 deactivate DB
 
-activate Repo
 Repo --> UI : <<emit updated Player list>>
 deactivate Repo
 @enduml

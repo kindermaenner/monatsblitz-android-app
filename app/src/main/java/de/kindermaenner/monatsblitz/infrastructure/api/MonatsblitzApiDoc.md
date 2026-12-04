@@ -1,180 +1,109 @@
-Base path: /wp-json/monatsblitz/v1
-Players
+# Monatsblitz REST API Reference (Android Client)
 
-    * POST /player
+Base path: `/wp-json/monatsblitz/v1`
 
-        * Creates a new player or returns the ID if the player already exists.
+Global Headers:
+* `X-MB-Key`: Regular API key for tournament operations.
+* `X-MB-Api-Version: 1`: Client API version (server returns `HTTP 426` on incompatible version).
+* `X-MB-Maintenance-Key`: Admin / maintenance key for protected endpoints (`DELETE /player/{id}`, `GET /auth/verify`, `POST /tournament/reopen`, `POST /recreatePosts`).
 
-        * Alternatively accepts a batch payload via players or a top-level array.
+---
 
-        * Body (JSON):
-            forename: first name
-            surname: last name
+## Players
 
-        * Batch format:
-            players: array of objects with forename, surname
-            or a top-level array with the same objects
+* `GET /players`
+  * Returns all players (`id`, `forename`, `surname`, `rufname?`, `last_participated?`).
 
-        * Behavior:
-            Single JSON requests are still supported.
-            Batch requests are validated and stored per player.
-            Invalid batch data returns WP_Error with HTTP 400.
+* `POST /player`
+  * Creates a new player or returns the ID if the player already exists. Also supports batch payloads.
+  * Body (JSON): `forename`, `surname`, `rufname` (optional).
 
-        * Batch response:
-            success: true
-            count: number of processed players
-            items: list of per-player responses
+* `PUT /player/{id}`
+  * Updates an existing player's `forename`, `surname`, and optional `rufname` (Header: `X-MB-Key`).
+  * Returns `HTTP 400` on missing/invalid data, `HTTP 404` if not found, `HTTP 409` on duplicate `(forename, surname, rufname)`.
+  * Response: `{ success, player_id, forename, surname, rufname }`.
 
-    * GET /players
-        * Returns all players.
+* `DELETE /player/{id}` *(Admin: `X-MB-Maintenance-Key`)*
+  * Permanently deletes an unreferenced player (checks `tournament_players`, `games`, `results`).
+  * Returns `HTTP 404` if not found, `HTTP 409` if still referenced.
+  * Response: `{ success, player_id, deleted }`.
 
-    * PUT /player/{id}
-        * Updates an existing player's forename, surname, and optional rufname (Header: X-MB-Key).
-        * Body (JSON):
-            forename: first name (required)
-            surname: last name (required)
-            rufname (optional): nickname / call name
-        * Behavior:
-            Returns HTTP 400 on missing/invalid data, HTTP 404 if not found, HTTP 409 if another player with the same (forename, surname, rufname) already exists.
-        * Response (JSON):
-            success: true
-            player_id: updated player ID
-            forename, surname, rufname: saved values
+---
 
-    * DELETE /player/{id}
-        * Permanently deletes an unreferenced player (Header: X-MB-Maintenance-Key, admin only).
-        * Behavior:
-            Checks references in tournament_players, games, and results.
-            Returns HTTP 404 if not found, HTTP 409 if still referenced.
-        * Response (JSON):
-            success: true
-            player_id: deleted player ID
-            deleted: true
+## Tournaments
 
-Tournaments
+* `GET /tournaments`
+  * Returns all tournaments (`id`, `date`, `mode`, `round_count`, `status`, `daily_number`, `label`, `counts_for_ranking`, `start_time?`, `player_ids`, `withdrawn_player_ids`).
 
+* `GET /tournament/{id}`
+  * Returns tournament details including `player_ids` and `withdrawn_player_ids`.
 
-    *POST /tournament
+* `POST /tournament`
+  * Creates a new tournament (or resets/reuses an existing open tournament on the same date unless `confirm_parallel = true`).
+  * Body (JSON): `date` (`YYYY-MM-DD`), `mode`, `round_count` (optional, default `1`), `daily_number` (optional), `label` (optional), `counts_for_ranking` (optional, default `true`), `confirm_parallel` (optional, default `false`), `player_ids` (optional array of remote player IDs).
 
-        * Creates a new tournament.
-        
-        * Body (JSON):
-            date: date in format YYYY-MM-DD
-            mode: tournament mode (for example 3+5, 5+0)
-            round_count (optional): number of rounds, default 1
+* `POST /tournament/withdraw`
+  * Marks a player as withdrawn (`has_left = 1`) in an open tournament.
+  * Body (JSON): `tournament_id`, `player_id`, `has_left` (default `1`).
 
-    * GET /tournaments
-        * Returns all tournaments.
+* `POST /tournament/player`
+  * Adds a player mid-tournament to an open tournament.
+  * Body (JSON): `tournament_id`, `player_id`.
 
-    * GET /tournament/{id}
-        * Returns tournament details for a given ID.
+---
 
-Games
+## Games
 
-    * POST /game
+* `GET /games/{tournament_id}`
+  * Returns all games for a tournament (`id` / `game_id`, `tournament_id`, `leg_type`, `player1_id`, `player2_id`, `result`).
 
-        * Creates a game.
+* `POST /game`
+  * Creates or updates (upsert) a single game or a batch via `games`.
+  * Body (JSON, batch): `tournament_id`, `games: [{ game_id?, player1_id, player2_id, leg_type, result }]`.
+  * Result values: `1:0`, `0:1`, `0.5:0.5`, `+:-`, `-:+`, `=:=`, `offen`.
+  * Returns `HTTP 403` if the tournament is already `finalized`.
 
-        * Alternatively accepts a batch payload via games.
+---
 
-        * Body (JSON):
-            tournament_id
-            player1_id
-            player2_id
-            leg_type (optional): round/leg number, default 1
-            result (1-0, 0-1, 0.5-0.5)
+## Results & Finalization
 
-        * Batch format:
-            tournament_id
-            games: array of objects with player1_id, player2_id, result, leg_type
+* `GET /results/{tournament_id}`
+  * Returns all stored final results for a tournament.
 
-        * Behavior:
-            Single JSON requests are still supported.
-            Batch requests are validated and stored per game.
-            Invalid batch data returns WP_Error with HTTP 400.
+* `POST /result`
+  * Creates or updates player results (single or batch via `results: [{ player_id, points, rank }]`).
+  * Returns `HTTP 403` if the tournament is already `finalized`.
 
-        * Batch response:
-            success: true
-            count: number of processed games
-            items: list of per-game responses
+* `POST /finalize`
+  * Marks the tournament `finalized`, publishes/updates the monthly WordPress post, and updates the yearly page.
+  * Body (JSON): `tournament_id`, `withdrawn_player_ids` (optional), `round_count` (optional).
+  * Response: `{ success, tournament_id, post_id, post_updated, published }`.
 
-    * GET /games/{tournament_id}
+* `POST /buildYearPage`
+  * Creates or updates the static yearly page (`{ year }`).
 
-        * Returns all games for a tournament.
+---
 
-Results
-    * POST /result
+## Modes
 
-    * Creates or updates a player's result in a tournament.
+* `GET /modes`
+  * Returns all modes in the catalog (`[{ id, name }]`).
 
-    * Alternatively accepts a batch payload via results.
+* `POST /mode`
+  * Creates a new mode (`{ name }`, max 50 chars) or returns existing ID.
+  * Response: `{ success, id, name }`.
 
-    * Body (JSON):
-        tournament_id
-        player_id
-        points
-        rank
+---
 
-    * Batch format:
-        tournament_id
-        results: array of objects with player_id, points, rank
+## Admin / Maintenance (`X-MB-Maintenance-Key`)
 
-    * Behavior:
-        Single JSON requests are still supported.
-        Batch requests are validated and stored per result.
-        Invalid batch data returns WP_Error with HTTP 400.
+* `GET /auth/verify`
+  * Verifies the maintenance key and returns `{ valid, role, api_version, capabilities }`.
 
-    * Batch response:
-        success: true
-        count: number of processed results
-        items: list of per-result responses
+* `POST /tournament/reopen`
+  * Reopens a finalized tournament (`{ tournament_id }`).
+  * Response: `{ success, tournament_id, status, already_open, message }`.
 
-    * GET /results/{tournament_id}
-        * Returns all results for a tournament.
-
-Finalization
-
-    * POST /finalize
-        *Creates or updates a published post from the configured template post.
-        * Body (JSON):
-            tournament_id
-
-    * POST /buildYearPage
-        * Creates or updates the yearly static page for a given year.
-        * Body (JSON):
-            year
-
-    * POST /recreatePosts
-        * Recreates all tournament posts by iterating over all stored tournaments.
-        * For each tournament, it triggers the same finalize logic as POST /finalize.
-        * Body (JSON): none
-        * Response (JSON):
-            processed: number of tournaments found
-            succeeded: number of successfully recreated posts
-            failed: number of tournaments that failed during finalize
-            errors: per-tournament error details
-
-    * Important:
-        The post is published immediately.
-        Existing monthly posts are updated if a post with meta key blitz-YYYY-MM-DD already exists.
-        The title is created in the format Monatsblitz YYYY-MM-DD.
-        Template placeholders are replaced.
-        If round_count = 1, {{table}} contains the classic cross table including points and rank.
-        If round_count > 1, {{table}} contains one cross table per round (without points/rank), followed by an overall table with player name, total points, and rank.
-
-
-Modes
-
-    * GET /modes
-        * Returns all available modes in the catalog.
-        * Response (JSON):
-            Array of objects with id, name
-
-    * POST /mode
-        * Creates a new mode in the catalog (or returns existing ID if it already exists).
-        * Body (JSON):
-            name: name of the mode (max 50 chars)
-        * Response (JSON):
-            success: true
-            id: mode ID
-            name: mode name
+* `POST /recreatePosts`
+  * Recreates all tournament posts on the server.
+  * Response: `{ processed, succeeded, failed, errors, success }`.

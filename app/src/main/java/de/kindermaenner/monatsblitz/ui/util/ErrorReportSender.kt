@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
@@ -17,11 +18,16 @@ import java.io.File
 
 object ErrorReportSender {
 
+    private const val TAG = "ErrorReportSender"
     private const val ERROR_REPORTS_CACHE_DIR = "error_reports"
     private const val DIAGNOSTICS_FILE_NAME = "monatsblitz-diagnose.txt"
 
     @Volatile
     var diagnosticsProvider: DiagnosticsProvider? = null
+
+    fun getCrashReportCount(): Int = diagnosticsProvider?.getCrashReportCount() ?: 0
+
+    fun clearCrashReports(): Int = diagnosticsProvider?.clearCrashReports() ?: 0
 
     fun getDeveloperEmail(context: Context): String =
         context.getString(R.string.error_report_email)
@@ -47,25 +53,27 @@ object ErrorReportSender {
             appendLine("App-Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             appendLine("Android-Version: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
             appendLine("Gerät: ${Build.MANUFACTURER} ${Build.MODEL}")
-            if (crashReportCount > 0 || hasDiagnosticsAttachment) {
-                appendLine()
-                appendLine("=== Diagnosedaten ===")
-                if (crashReportCount > 0) {
-                    appendLine("Gespeicherte Absturzberichte: $crashReportCount")
-                }
-                if (hasDiagnosticsAttachment) {
-                    val details = if (crashReportCount > 0) {
-                        "Absturzberichte & App-Log"
-                    } else {
-                        "App-Log"
-                    }
-                    appendLine("Anhang: $DIAGNOSTICS_FILE_NAME ($details)")
-                }
-            }
+            appendDiagnosticsSection(crashReportCount, hasDiagnosticsAttachment)
             appendLine()
             appendLine("=== Eigene Anmerkungen ===")
             appendLine("(Was hast du getan, als der Fehler aufgetreten ist?)")
             appendLine()
+        }
+    }
+
+    private fun StringBuilder.appendDiagnosticsSection(
+        crashReportCount: Int,
+        hasDiagnosticsAttachment: Boolean
+    ) {
+        if (crashReportCount <= 0 && !hasDiagnosticsAttachment) return
+        appendLine()
+        appendLine("=== Diagnosedaten ===")
+        if (crashReportCount > 0) {
+            appendLine("Gespeicherte Absturzberichte: $crashReportCount")
+        }
+        if (hasDiagnosticsAttachment) {
+            val details = if (crashReportCount > 0) "Absturzberichte & App-Log" else "App-Log"
+            appendLine("Anhang: $DIAGNOSTICS_FILE_NAME ($details)")
         }
     }
 
@@ -104,7 +112,11 @@ object ErrorReportSender {
             if (!cacheDir.exists()) {
                 cacheDir.mkdirs()
             } else {
-                cacheDir.listFiles()?.forEach { it.delete() }
+                cacheDir.listFiles()?.forEach { oldFile ->
+                    if (!oldFile.delete()) {
+                        Log.w(TAG, "Could not delete old diagnostics file: ${oldFile.name}")
+                    }
+                }
             }
             val file = File(cacheDir, DIAGNOSTICS_FILE_NAME)
             file.writeText(diagnosticsContent, Charsets.UTF_8)

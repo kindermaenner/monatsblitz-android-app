@@ -5,17 +5,17 @@ left to right direction
 actor "Turnierleiter" as User
 
 package "Mobiles Endgerät (Android)" {
-    component "Monatsblitz App" as App
+    component "Monatsblitz App\n(Offline-First / Standalone)" as App
 }
 
-cloud "Internet" as Internet
+cloud "Internet (optional)" as Internet
 
-node "Host (sg-koenigslutter.de)" {
-    component "WordPress Website\n(Backend Plugin)" as WP
+node "WordPress Host (konfigurierbar)" {
+    component "WordPress Website\n(Monatsblitz Backend Plugin)" as WP
 }
 
-User --> App : bedient
-App ..> Internet : HTTPS / REST
+User --> App : bedient / PDF-Export
+App ..> Internet : HTTPS / REST\n(X-MB-Key, X-MB-Api-Version)
 Internet ..> WP : synchronisiert Daten /\nveroeffentlicht Ergebnisse
 
 @enduml

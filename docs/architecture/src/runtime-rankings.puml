@@ -1,37 +1,41 @@
 @startuml
 autonumber
 actor User
-participant "TournamentScreen" as UI
-participant "TournamentViewModel" as TVM
+participant "CrosstableScreen" as UI
+participant "CrosstableViewModel" as CVM
 participant "CreateTournamentRankingsUseCase" as UC
 participant "TournamentRepository" as Repo
 database "AppDatabase (Room)" as DB
-participant "RankingsViewModel" as RVM
-participant "RankingsScreen" as RUI
+participant "RankingViewModel" as RVM
+participant "RankingScreen" as RUI
 
 User -> UI : Klickt "Rangliste"
 activate UI
-UI -> TVM : prepareRankingsAndNavigate()
-activate TVM
-TVM -> UC : invoke(tournament)
+UI -> CVM : prepareRankingsAndNavigate()
+activate CVM
+CVM -> UC : invoke(tournament)
 activate UC
-UC -> DB : berechnet & speichert Rankings
+UC -> Repo : saveRankings(entries)
+activate Repo
+Repo -> DB : upsert rankings
 activate DB
-DB --> UC : success
+DB --> Repo : success
 deactivate DB
-UC --> TVM : success
+Repo --> UC : success
+deactivate Repo
+UC --> CVM : success
 deactivate UC
-TVM --> UI : onNavigate()
-deactivate TVM
+CVM --> UI : onNavigateToRanking(id)
+deactivate CVM
 UI -> RUI : <<render>>
 deactivate UI
 
 activate RUI
 RUI -> RVM : beobachtet uiState
 activate RVM
-RVM -> Repo : observeRankings()
+RVM -> Repo : observeTournamentRanking(id)
 activate Repo
-Repo -> DB : query()
+Repo -> DB : query (LEFT JOIN)
 activate DB
 DB --> Repo : ranking data
 deactivate DB

@@ -2,6 +2,7 @@ package de.kindermaenner.monatsblitz.infrastructure.diagnostics
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import de.kindermaenner.monatsblitz.BuildConfig
 import java.io.File
 import java.io.PrintWriter
@@ -19,6 +20,7 @@ data class CrashReport(
 
 object CrashReportStore {
 
+    private const val TAG = "CrashReportStore"
     private const val CRASH_DIR_NAME = "crash_reports"
     private const val FILE_PREFIX = "crash_"
     private const val FILE_SUFFIX = ".txt"
@@ -96,7 +98,9 @@ object CrashReportStore {
         }
 
         file.writeText(content, Charsets.UTF_8)
-        file.setLastModified(nowMillis)
+        if (!file.setLastModified(nowMillis)) {
+            Log.w(TAG, "Could not update lastModified timestamp on ${file.name}")
+        }
         pruneOldReports(dir, maxReports, maxAgeMillis, nowMillis)
         return file
     }
@@ -162,7 +166,9 @@ object CrashReportStore {
             val tooMany = index >= maxReports
             val tooOld = file.lastModified() in 1 until cutoff
             if (tooMany || tooOld) {
-                file.delete()
+                if (!file.delete()) {
+                    Log.w(TAG, "Could not delete old crash report: ${file.name}")
+                }
             }
         }
     }

@@ -50,11 +50,33 @@ class ArchitectureLayerTest {
             "import de.kindermaenner.monatsblitz.infrastructure."
         )
 
-        val violations = findImportViolations(uiDir, forbiddenPrefixes)
+        val violations = findImportViolations(uiDir, forbiddenPrefixes) +
+            findFullyQualifiedViolations(uiDir, listOf("de.kindermaenner.monatsblitz.infrastructure."))
         assertTrue(
             "Clean Architecture violation(s) in ui layer:\n${violations.joinToString("\n")}",
             violations.isEmpty()
         )
+    }
+
+    private fun findFullyQualifiedViolations(
+        rootDir: File,
+        forbiddenTokens: List<String>
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        rootDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .forEach { file ->
+                val relativePath = file.relativeTo(mainSourceRoot).path.replace('\\', '/')
+                file.readLines().forEachIndexed { index, rawLine ->
+                    val line = rawLine.trim()
+                    if (!line.startsWith("import ") && !line.startsWith("//") && !line.startsWith("*")) {
+                        if (forbiddenTokens.any { token -> line.contains(token) }) {
+                            violations.add("$relativePath:${index + 1} -> $line")
+                        }
+                    }
+                }
+            }
+        return violations
     }
 
     private fun findImportViolations(

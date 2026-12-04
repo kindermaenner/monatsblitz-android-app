@@ -129,7 +129,6 @@ fun RankingScreen(
                 is RankingUiState.Ready -> {
                     RankingTable(state.rows)
 
-                    val context = LocalContext.current
                     val tournament = state.tournament
                     val isLocalOnly = tournament?.isLocalOnly == true
 

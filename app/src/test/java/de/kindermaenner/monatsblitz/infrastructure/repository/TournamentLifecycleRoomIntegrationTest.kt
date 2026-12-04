@@ -815,4 +815,119 @@ class TournamentLifecycleRoomIntegrationTest {
         val intact = repository.getTournamentById(existing.id)!!
         assertEquals(GameResult.Win, intact.findGame(p1.id, p2.id, leg = 1)?.result)
     }
+
+    @Test
+    fun `room db preserves state across restart`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "restart.db"
+        context.getDatabasePath(dbName).parentFile?.mkdirs()
+        val settingsRepo = mockk<de.kindermaenner.monatsblitz.domain.repository.SettingsRepository>(relaxed = true)
+        io.mockk.every { settingsRepo.isConfigured } returns kotlinx.coroutines.flow.flowOf(true)
+        coEvery { settingsRepo.isConfigured() } returns true
+        io.mockk.every { settingsRepo.isServerConfigured } returns kotlinx.coroutines.flow.flowOf(false)
+        coEvery { settingsRepo.isServerConfigured() } returns false
+        io.mockk.every { settingsRepo.standaloneOfflineMode } returns kotlinx.coroutines.flow.flowOf(true)
+
+        var persistedState: de.kindermaenner.monatsblitz.infrastructure.TournamentState? = null
+        val restartStorage = mockk<TournamentStorage>(relaxed = true)
+        coEvery { restartStorage.saveTournamentState(any(), any()) } coAnswers {
+            persistedState = de.kindermaenner.monatsblitz.infrastructure.TournamentState(firstArg(), secondArg())
+        }
+        io.mockk.every { restartStorage.getTournamentState() } answers {
+            kotlinx.coroutines.flow.flowOf(persistedState)
+        }
+
+        val firstDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .setJournalMode(androidx.room.RoomDatabase.JournalMode.TRUNCATE)
+            .allowMainThreadQueries()
+            .setQueryExecutor(directExecutor)
+            .setTransactionExecutor(directExecutor)
+            .build()
+
+        var tournamentId = -1L
+        var p1Id = -1L
+        var p2Id = -1L
+        var p3Id = -1L
+
+        try {
+            val firstRepo = TournamentRepositoryImpl(
+                tournamentDao = firstDb.tournamentDao(),
+                tournamentPlayerDao = firstDb.tournamentPlayerDao(),
+                gameDao = firstDb.gameDao(),
+                database = firstDb,
+                tournamentStorage = restartStorage,
+                playerDao = firstDb.playerDao(),
+                monatsblitzApi = api,
+                settingsRepository = settingsRepo,
+                createNewGamesUseCase = CreateNewGamesUseCase()
+            )
+
+            p1Id = firstDb.playerDao().insert(PlayerEntity(vorname = "Anna", name = "Berg", isLocal = true))
+            p2Id = firstDb.playerDao().insert(PlayerEntity(vorname = "Bernd", name = "Klein", isLocal = true))
+            p3Id = firstDb.playerDao().insert(PlayerEntity(vorname = "Clara", name = "Wolf", isLocal = true))
+            val players = listOf(
+                Player(p1Id, "Berg", "Anna", isLocal = true),
+                Player(p2Id, "Klein", "Bernd", isLocal = true),
+                Player(p3Id, "Wolf", "Clara", isLocal = true)
+            )
+            val created = firstRepo.createTournament(
+                NewTournament(
+                    mode = GameMode.BLITZ_3_2,
+                    date = LocalDate.of(2026, 12, 7),
+                    rounds = 1,
+                    players = players,
+                    games = CreateNewGamesUseCase()(players, rounds = 1),
+                    isLocalOnly = true
+                )
+            )
+            tournamentId = created.id
+            firstRepo.updateGameResult(tournamentId, p1Id, p2Id, leg = 1, result = GameResult.Win)
+            firstRepo.withdrawPlayer(tournamentId, p3Id, PlayerWithdrawRule.YOUTH_DRAW)
+        } finally {
+            firstDb.close()
+        }
+
+        // Simulate cold app restart: reopen database from disk and initialize RootViewModel
+        val reopenedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .setJournalMode(androidx.room.RoomDatabase.JournalMode.TRUNCATE)
+            .allowMainThreadQueries()
+            .setQueryExecutor(directExecutor)
+            .setTransactionExecutor(directExecutor)
+            .build()
+
+        try {
+            val reopenedRepo = TournamentRepositoryImpl(
+                tournamentDao = reopenedDb.tournamentDao(),
+                tournamentPlayerDao = reopenedDb.tournamentPlayerDao(),
+                gameDao = reopenedDb.gameDao(),
+                database = reopenedDb,
+                tournamentStorage = restartStorage,
+                playerDao = reopenedDb.playerDao(),
+                monatsblitzApi = api,
+                settingsRepository = settingsRepo,
+                createNewGamesUseCase = CreateNewGamesUseCase()
+            )
+
+            val restored = reopenedRepo.getTournamentById(tournamentId)!!
+            assertEquals(GameMode.BLITZ_3_2, restored.mode)
+            assertEquals(3, restored.players.size)
+            assertEquals(setOf(p3Id), restored.withdrawnPlayerIds)
+            assertEquals(GameResult.Win, restored.findGame(p1Id, p2Id, leg = 1)?.result)
+            assertEquals(GameResult.ForfeitDraw, restored.findGame(p1Id, p3Id, leg = 1)?.result)
+
+            val rootVm = de.kindermaenner.monatsblitz.ui.root.RootViewModel(
+                tournamentRepository = reopenedRepo,
+                syncPlayersUseCase = mockk(relaxed = true),
+                settingsRepository = settingsRepo
+            )
+            advanceUntilIdle()
+            assertEquals(
+                de.kindermaenner.monatsblitz.ui.navigation.AppRoute.Crosstable(tournamentId),
+                rootVm.initialRoute.value
+            )
+        } finally {
+            reopenedDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
 }

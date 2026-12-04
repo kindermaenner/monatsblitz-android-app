@@ -799,4 +799,41 @@ class SettingsScreenTest {
             bounds.width > bounds.height
         )
     }
+
+    @Test
+    fun settingsScreen_helpAndFeedback_showsCrashReportCountAndClearsReports() {
+        val previousProvider = de.kindermaenner.monatsblitz.ui.util.ErrorReportSender.diagnosticsProvider
+        var clearCalled = false
+        de.kindermaenner.monatsblitz.ui.util.ErrorReportSender.diagnosticsProvider =
+            object : de.kindermaenner.monatsblitz.domain.diagnostics.DiagnosticsProvider {
+                override fun getCrashReports() = emptyList<de.kindermaenner.monatsblitz.domain.diagnostics.CrashReportEntry>()
+                override fun getCrashReportCount() = 2
+                override fun clearCrashReports(): Int {
+                    clearCalled = true
+                    return 2
+                }
+                override fun collectRecentLogs() = ""
+            }
+        try {
+            val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
+            composeTestRule.setContent {
+                SettingsScreen(viewModel = viewModel, onBack = {})
+            }
+            composeTestRule.waitForIdle()
+
+            composeTestRule.onNodeWithText("2 gespeicherte Absturzberichte werden automatisch angehängt.")
+                .performScrollTo()
+                .assertExists()
+
+            composeTestRule.onNodeWithText("Gespeicherte Absturzberichte löschen")
+                .performScrollTo()
+                .performClick()
+            composeTestRule.waitForIdle()
+
+            assertTrue(clearCalled)
+            composeTestRule.onNodeWithText("Gespeicherte Absturzberichte löschen").assertDoesNotExist()
+        } finally {
+            de.kindermaenner.monatsblitz.ui.util.ErrorReportSender.diagnosticsProvider = previousProvider
+        }
+    }
 }

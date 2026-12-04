@@ -741,4 +741,46 @@ class TournamentSetupScreenTest {
 
         composeTestRule.onNodeWithText("Fehler").assertDoesNotExist()
     }
+
+    @Test
+    fun setupScreen_playerMenu_opensEditAndDeleteDialogs() {
+        val localPlayer = Player(id = 1L, name = "Muster", vorname = "Max", rufname = "Maxi", isLocal = true)
+        coEvery { playerRepository.observePlayers() } returns flowOf(listOf(localPlayer))
+        val updatePlayerUseCase = mockk<de.kindermaenner.monatsblitz.domain.usecase.UpdatePlayerUseCase>(relaxed = true)
+        val deletePlayerUseCase = mockk<de.kindermaenner.monatsblitz.domain.usecase.DeletePlayerUseCase>(relaxed = true)
+
+        val viewModel = TournamentSetupViewModel(
+            playerRepository = playerRepository,
+            createTournamentUseCase = createTournamentUseCase,
+            addPlayerUseCase = addPlayerUseCase,
+            updatePlayerUseCase = updatePlayerUseCase,
+            deletePlayerUseCase = deletePlayerUseCase
+        )
+        viewModel.setPlayerFilterMode(PlayerFilterMode.ALL)
+
+        composeTestRule.setContent {
+            TournamentSetupScreen(viewModel = viewModel) {}
+        }
+        composeTestRule.waitForIdle()
+
+        // Open menu -> Edit
+        composeTestRule.onNodeWithTag("player_menu_button_1").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("player_edit_option_1").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Spieler bearbeiten").assertExists()
+        composeTestRule.onNodeWithTag("confirm_edit_player_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // Open menu -> Delete
+        composeTestRule.onNodeWithTag("player_menu_button_1").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("player_delete_option_1").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Spieler löschen").assertExists()
+        composeTestRule.onNodeWithTag("confirm_delete_player_button").performClick()
+        composeTestRule.waitForIdle()
+    }
 }

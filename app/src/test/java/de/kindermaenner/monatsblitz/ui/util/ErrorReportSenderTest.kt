@@ -175,4 +175,48 @@ class ErrorReportSenderTest {
         val text = clip?.getItemAt(0)?.text?.toString() ?: ""
         assertTrue(text.contains("Netzwerkfehler"))
     }
+
+    @Test
+    fun sendErrorReport_withDiagnosticsProvider_attachesDiagnosticsAndSupportsCountAndClear() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val previousProvider = ErrorReportSender.diagnosticsProvider
+        var cleared = false
+        ErrorReportSender.diagnosticsProvider = object : de.kindermaenner.monatsblitz.domain.diagnostics.DiagnosticsProvider {
+            override fun getCrashReports() = listOf(
+                CrashReportEntry("crash_1.txt", 1000L, "BoomException")
+            )
+            override fun getCrashReportCount() = 1
+            override fun clearCrashReports(): Int {
+                cleared = true
+                return 1
+            }
+            override fun collectRecentLogs() = "12-04 08:00:00 I/Test: ok"
+        }
+        try {
+            assertEquals(1, ErrorReportSender.getCrashReportCount())
+            ErrorReportSender.sendErrorReport(
+                context = context,
+                actionTitle = "Finalisieren",
+                errorMessage = "HTTP 500",
+                serverUrl = "https://example.com",
+                includeDiagnostics = true
+            )
+            // Calling a second time exercises deleting the previous cached diagnostics file
+            ErrorReportSender.sendErrorReport(
+                context = context,
+                actionTitle = "Finalisieren",
+                errorMessage = "HTTP 500",
+                serverUrl = "https://example.com",
+                includeDiagnostics = true
+            )
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val text = clipboard.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+            assertTrue(text.contains("BoomException"))
+            assertTrue(text.contains("I/Test: ok"))
+            assertEquals(1, ErrorReportSender.clearCrashReports())
+            assertTrue(cleared)
+        } finally {
+            ErrorReportSender.diagnosticsProvider = previousProvider
+        }
+    }
 }

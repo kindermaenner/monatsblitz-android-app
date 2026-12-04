@@ -704,4 +704,48 @@ class CrosstableScreenTest {
         coVerify(exactly = 0) { syncPlayersUseCase.invoke() }
         coVerify(exactly = 0) { syncService.triggerSync(any()) }
     }
+
+    @Test
+    fun crosstableScreen_playerClick_opensActionDialogAndEditPlayerDialog() {
+        val p1 = Player(1, "Meier", "Alice", isLocal = true)
+        val p2 = Player(2, "Mueller", "Bob", isLocal = true)
+        val tournament = Tournament(
+            id = 42,
+            mode = GameMode.BLITZ_3_2,
+            date = LocalDate.now(),
+            rounds = 1,
+            players = listOf(p1, p2)
+        )
+        coEvery { repository.observeTournament(42) } returns flowOf(tournament)
+        val updatePlayerUseCase = mockk<de.kindermaenner.monatsblitz.domain.usecase.UpdatePlayerUseCase>(relaxed = true)
+
+        val viewModel = CrosstableViewModel(
+            repository = repository,
+            setGameResultUseCase = setGameResultUseCase,
+            createTournamentRankingsUseCase = createTournamentRankingsUseCase,
+            calculatePlayerPointsUseCase = de.kindermaenner.monatsblitz.domain.usecase.CalculatePlayerPointsUseCase(),
+            tournamentId = 42L,
+            updatePlayerUseCase = updatePlayerUseCase
+        )
+
+        composeTestRule.setContent {
+            CrosstableScreen(
+                viewModel = viewModel,
+                onNavigateToRanking = {}
+            ) {}
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Alice").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Spielerdaten bearbeiten").assertExists().performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Spieler bearbeiten").assertExists()
+        composeTestRule.onNodeWithTag("confirm_edit_player_button").performClick()
+        composeTestRule.waitForIdle()
+
+        coVerify(exactly = 1) { updatePlayerUseCase.invoke(1L, any(), any(), any()) }
+    }
 }

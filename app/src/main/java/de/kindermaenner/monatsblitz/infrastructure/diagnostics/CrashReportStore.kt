@@ -165,10 +165,8 @@ object CrashReportStore {
         files.forEachIndexed { index, file ->
             val tooMany = index >= maxReports
             val tooOld = file.lastModified() in 1 until cutoff
-            if (tooMany || tooOld) {
-                if (!file.delete()) {
-                    Log.w(TAG, "Could not delete old crash report: ${file.name}")
-                }
+            if ((tooMany || tooOld) && !file.delete()) {
+                Log.w(TAG, "Could not delete old crash report: ${file.name}")
             }
         }
     }

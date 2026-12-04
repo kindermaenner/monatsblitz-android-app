@@ -718,61 +718,11 @@ class TournamentRepositoryImpl(
         val resolvedPlayerDao = requirePlayerDao()
 
         // 1. Spielerliste vorab vollständig synchronisieren / auffrischen
-        try {
-            val allRemotePlayers = api.getPlayers()
-            allRemotePlayers.forEach { dto ->
-                val remoteId = dto.id
-                val existingByRemoteId = resolvedPlayerDao.getPlayerByRemoteId(remoteId)
-                if (existingByRemoteId != null) {
-                    resolvedPlayerDao.update(
-                        existingByRemoteId.copy(
-                            name = dto.surname.trim(),
-                            vorname = dto.forename.trim(),
-                            rufname = (dto.rufname ?: "").trim(),
-                            lastParticipated = dto.lastParticipated,
-                            dirty = false,
-                            isLocal = false
-                        )
-                    )
-                } else {
-                    val existingByName = resolvedPlayerDao.findPlayersByNameAndRufname(
-                        dto.forename.trim(),
-                        dto.surname.trim(),
-                        (dto.rufname ?: "").trim()
-                    ).firstOrNull() ?: resolvedPlayerDao.findPlayersByName(
-                        dto.forename.trim(),
-                        dto.surname.trim()
-                    ).firstOrNull()
-
-                    if (existingByName != null) {
-                        resolvedPlayerDao.setRemoteId(playerId = existingByName.id, remoteId = remoteId)
-                    } else {
-                        resolvedPlayerDao.insert(
-                            dto.toEntity().copy(
-                                name = dto.surname.trim(),
-                                vorname = dto.forename.trim(),
-                                rufname = (dto.rufname ?: "").trim(),
-                                dirty = false,
-                                isLocal = false
-                            )
-                        )
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            Log.w(TAG, "adoptRemoteTournament: could not refresh players from server: ${e.message}", e)
-        }
+        refreshPlayersBeforeAdopt(api, resolvedPlayerDao)
 
         // 2. Turnier- und Partiedaten laden
         val remoteTournament = mapHttpErrors { api.getTournament(remoteTournamentId) }
-        val remoteGames = try {
-            api.getGames(remoteTournamentId)
-        } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            Log.e(TAG, "adoptRemoteTournament: could not fetch games: ${e.message}", e)
-            emptyList()
-        }
+        val remoteGames = fetchRemoteGamesOrEmpty(api, remoteTournamentId)
 
         val remotePlayerIds = remoteTournament.playerIds
         val localPlayers = remotePlayerIds.mapNotNull { remoteId ->
@@ -820,6 +770,71 @@ class TournamentRepositoryImpl(
         }
 
         return localTournamentId
+    }
+
+    private suspend fun refreshPlayersBeforeAdopt(api: MonatsblitzApi, resolvedPlayerDao: PlayerDao) {
+        try {
+            api.getPlayers().forEach { dto ->
+                reconcileRemotePlayer(dto, resolvedPlayerDao)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "adoptRemoteTournament: could not refresh players from server: ${e.message}", e)
+        }
+    }
+
+    private suspend fun reconcileRemotePlayer(
+        dto: de.kindermaenner.monatsblitz.infrastructure.api.dto.PlayerDto,
+        resolvedPlayerDao: PlayerDao
+    ) {
+        val remoteId = dto.id
+        val forename = dto.forename.trim()
+        val surname = dto.surname.trim()
+        val rufname = (dto.rufname ?: "").trim()
+
+        val existingByRemoteId = resolvedPlayerDao.getPlayerByRemoteId(remoteId)
+        if (existingByRemoteId != null) {
+            resolvedPlayerDao.update(
+                existingByRemoteId.copy(
+                    name = surname,
+                    vorname = forename,
+                    rufname = rufname,
+                    lastParticipated = dto.lastParticipated,
+                    dirty = false,
+                    isLocal = false
+                )
+            )
+            return
+        }
+
+        val existingByName = resolvedPlayerDao.findPlayersByNameAndRufname(forename, surname, rufname).firstOrNull()
+            ?: resolvedPlayerDao.findPlayersByName(forename, surname).firstOrNull()
+
+        if (existingByName != null) {
+            resolvedPlayerDao.setRemoteId(playerId = existingByName.id, remoteId = remoteId)
+        } else {
+            resolvedPlayerDao.insert(
+                dto.toEntity().copy(
+                    name = surname,
+                    vorname = forename,
+                    rufname = rufname,
+                    dirty = false,
+                    isLocal = false
+                )
+            )
+        }
+    }
+
+    private suspend fun fetchRemoteGamesOrEmpty(api: MonatsblitzApi, remoteTournamentId: Int): List<GameDto> {
+        return try {
+            api.getGames(remoteTournamentId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "adoptRemoteTournament: could not fetch games: ${e.message}", e)
+            emptyList()
+        }
     }
 
     private suspend fun upsertTournamentEntity(

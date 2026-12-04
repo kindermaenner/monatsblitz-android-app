@@ -1,5 +1,8 @@
 package de.kindermaenner.monatsblitz.ui.components
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -7,7 +10,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTextInput
 import de.kindermaenner.monatsblitz.domain.model.Player
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -44,9 +47,9 @@ class PlayerDialogsTest {
     @Test
     fun editPlayerDialog_localPlayer_handlesInputsAndConfirm() {
         val localPlayer = Player(id = 1L, name = "Muster", vorname = "Max", isLocal = true)
-        var changedVorname = "Max"
-        var changedName = "Muster"
-        var changedRufname = "Maxi"
+        var changedVorname by mutableStateOf("Max")
+        var changedName by mutableStateOf("Muster")
+        var changedRufname by mutableStateOf("Maxi")
         var confirmed = false
         var dismissed = false
 
@@ -67,15 +70,15 @@ class PlayerDialogsTest {
         }
 
         composeTestRule.onNodeWithText("Nur lokaler Spieler").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("edit_player_vorname_input").performTextReplacement("Moritz")
-        composeTestRule.onNodeWithTag("edit_player_name_input").performTextReplacement("Meier")
-        composeTestRule.onNodeWithTag("edit_player_rufname_input").performTextReplacement("Mo")
+        composeTestRule.onNodeWithTag("edit_player_vorname_input").performTextInput("X")
+        composeTestRule.onNodeWithTag("edit_player_name_input").performTextInput("Y")
+        composeTestRule.onNodeWithTag("edit_player_rufname_input").performTextInput("Z")
         composeTestRule.onNodeWithTag("confirm_edit_player_button").assertIsEnabled().performClick()
         composeTestRule.onNodeWithTag("cancel_edit_player_button").performClick()
 
-        assertTrue(changedVorname.contains("Moritz"))
-        assertTrue(changedName.contains("Meier"))
-        assertTrue(changedRufname.contains("Mo"))
+        assertTrue(changedVorname.contains("X"))
+        assertTrue(changedName.contains("Y"))
+        assertTrue(changedRufname.contains("Z"))
         assertTrue(confirmed)
         assertTrue(dismissed)
     }

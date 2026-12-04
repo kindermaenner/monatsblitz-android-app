@@ -18,11 +18,10 @@ Die App nutzt zwei unterschiedliche Persistenz-Technologien je nach Anwendungsfa
     *   `app_settings` (`AppSettingsStorage`): Speichert dauerhafte Benutzereinstellungen (z. B. `show_detailed_sync_status`) unabhängig vom Turnier-Lebenszyklus.
 
 ### 8.4 Eindeutigkeit von Spielernamen
-Es darf keine zwei Spieler mit gleichem Namen (Vor- und Nachname) geben:
-*   Die Eindeutigkeit wird über die Kombination aus Vor- und Nachname (`UNIQUE(vorname, name)`) definiert (case-insensitive und getrimmt).
-*   Bei der Neuanlage wird geprüft, ob bereits ein Spieler mit identischem Vor- und Nachnamen existiert. Bei Duplikaten wird die Anlage mit einer Fehlermeldung abgewiesen.
-*   In der lokalen Room-Datenbank wird die Eindeutigkeit über einen Unique-Index auf `(vorname, name)` erzwungen.
-*   Dies entspricht auch dem Schema im WordPress-Backend (`UNIQUE KEY forename_surname (forename, surname)`).
+Es darf keine zwei Spieler mit identischer Kombination aus Vorname, Nachname und Rufname geben:
+*   Die Eindeutigkeit wird über `(vorname, name, rufname)` definiert (case-insensitive und getrimmt). Namensgleiche Personen werden über den optionalen `rufname` unterschieden.
+*   Bei der Neuanlage (`AddPlayerUseCase`) und beim Bearbeiten (`UpdatePlayerUseCase`) wird geprüft, ob bereits ein anderer Spieler mit identischem Tripel existiert. Bei Duplikaten wird die Operation mit einer Fehlermeldung abgewiesen.
+*   In der lokalen Room-Datenbank (`PlayerEntity`, ab DB-Version 12) wird die Eindeutigkeit über einen Unique-Index auf `(vorname, name, rufname)` mit `COLLATE NOCASE` erzwungen.
 
 ### 8.5 User Interface & Design System
 Die visuelle Gestaltung folgt dem **Material 3 (M3)** Standard. 

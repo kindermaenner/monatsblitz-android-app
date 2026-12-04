@@ -160,6 +160,45 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun migration_11_to_12_createsUniquePlayerIndexAndDeduplicates() {
+        db.execSQL(
+            """
+            CREATE TABLE `players` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `vorname` TEXT NOT NULL COLLATE NOCASE,
+                `name` TEXT NOT NULL COLLATE NOCASE,
+                `rufname` TEXT NOT NULL DEFAULT '' COLLATE NOCASE
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_players_vorname_name_rufname` ON `players` (`vorname`, `name`, `rufname`)")
+        db.execSQL("INSERT INTO `players` (`vorname`, `name`, `rufname`) VALUES ('Max', 'Muster', '')")
+        db.execSQL("INSERT INTO `players` (`vorname`, `name`, `rufname`) VALUES ('max', 'muster', '')")
+        db.execSQL("INSERT INTO `players` (`vorname`, `name`, `rufname`) VALUES ('Max', 'Muster', 'Junior')")
+
+        AppDatabase.MIGRATION_11_12.migrate(db)
+
+        val countCursor = db.query("SELECT COUNT(*) FROM `players`")
+        countCursor.use {
+            assertTrue(it.moveToFirst())
+            assertEquals(2, it.getInt(0))
+        }
+
+        val indexCursor = db.query("PRAGMA index_list(`players`)")
+        var foundUnique = false
+        indexCursor.use {
+            while (it.moveToNext()) {
+                val indexName = it.getString(it.getColumnIndexOrThrow("name"))
+                val isUnique = it.getInt(it.getColumnIndexOrThrow("unique")) == 1
+                if (indexName == "index_players_vorname_name_rufname" && isUnique) {
+                    foundUnique = true
+                }
+            }
+        }
+        assertTrue("Expected unique index index_players_vorname_name_rufname", foundUnique)
+    }
+
+    @Test
     fun database_getInstanceReturnsSingleton() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db1 = AppDatabase.getInstance(context)

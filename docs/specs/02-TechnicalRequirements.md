@@ -3,22 +3,26 @@
 Dieses Dokument beschreibt die technischen Details, Datenstrukturen und Algorithmen zur Umsetzung der funktionalen Anforderungen.
 
 ## 2.1 Domain-Modell: Player
-Das Modell für Spieler unterstützt die Identifikation und Synchronisation mit dem WordPress-Backend.
+Das Modell für Spieler unterstützt die Identifikation, Anzeige und Synchronisation mit dem WordPress-Backend.
 
 | Feld | Typ | Beschreibung |
 | :--- | :--- | :--- |
-| `localId` | Long | Eindeutige Kennung in der lokalen Room-Datenbank (Primary Key). |
-| `remoteKey` | Long? | ID des Spielers in der WordPress-Datenbank (`null` bei noch nicht synchronisierten Spielern). |
-| `firstName` | String | Vorname des Spielers. |
-| `lastName` | String | Nachname des Spielers. |
+| `id` | Long | Eindeutige Kennung in der lokalen Room-Datenbank (Primary Key). |
+| `remoteId` | Long? | ID des Spielers in der WordPress-Datenbank (`null` bei lokalen bzw. noch nicht synchronisierten Spielern). |
+| `vorname` | String | Vorname des Spielers. |
+| `name` | String | Nachname des Spielers. |
+| `rufname` | String? | Optionaler Rufname / Spitzname zur Unterscheidung namensgleicher Spieler und für kompakte Darstellungen. |
+| `dirty` | Boolean | Gibt an, ob lokale Änderungen noch an den Server übertragen werden müssen. |
+| `isLocal` | Boolean | Kennzeichnet rein lokale Spieler (Offline-/Lokal-Turniere), die erst bei Teilnahme an einem Online-Turnier auf den Server übertragen werden. |
+| `lastParticipated` | String? | Datum der letzten Turnierteilnahme (`YYYY-MM-DD`) für den Aktivitätsfilter. |
 
 ### Namenseindeutigkeit (Constraint & Validierung)
-*   **Eindeutigkeit:** Es darf keine zwei Spieler mit gleichem Namen geben (Kombination aus `firstName` und `lastName`).
+*   **Eindeutigkeit:** Es darf keine zwei Spieler mit identischer Kombination aus `vorname`, `name` und `rufname` geben. Dadurch sind mehrere Personen mit gleichem Vor- und Nachnamen über ihren `rufname` eindeutig unterscheidbar.
 *   **Validierung:**
-    *   Vor dem Anlegen oder Speichern eines Spielers werden Vor- und Nachname getrimmt (führende/nachfolgende Whitespaces entfernt).
-    *   Die Eindeutigkeitsprüfung erfolgt case-insensitive über `firstName` und `lastName`.
-    *   In der lokalen Room-Datenbank wird ein `Index(value = ["firstName", "lastName"], unique = true)` geführt.
-    *   Sowohl im UI-Layer (`AddPlayerViewModel`) als auch im Use Case (`CreatePlayerUseCase`) wird vor dem Einfügen geprüft, ob bereits ein Spieler mit identischem Vor- und Nachnamen existiert. Bei Duplikaten wird die Operation abgewiesen.
+    *   Vor dem Anlegen oder Aktualisieren eines Spielers werden `vorname`, `name` und `rufname` getrimmt (führende/nachfolgende Whitespaces entfernt).
+    *   Die Eindeutigkeitsprüfung erfolgt case-insensitive über `(vorname, name, rufname)`.
+    *   In der lokalen Room-Datenbank wird ein eindeutiger Index `Index(value = ["vorname", "name", "rufname"], unique = true)` mit `COLLATE NOCASE` geführt.
+    *   Sowohl in `AddPlayerUseCase` als auch in `UpdatePlayerUseCase` wird vor dem Speichern geprüft, ob bereits ein anderer Spieler mit identischer Kombination existiert. Bei Duplikaten wird die Operation abgewiesen.
 
 ## 2.1b Domain-Modell: GameMode & Modus-Katalog
 Turniermodi werden über ein zweigeteiltes Prinzip verwaltet:

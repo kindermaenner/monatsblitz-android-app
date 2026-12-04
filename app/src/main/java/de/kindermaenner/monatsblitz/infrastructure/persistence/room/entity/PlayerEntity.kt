@@ -7,7 +7,7 @@ import androidx.room.PrimaryKey
 
 @Entity(
     tableName = "players",
-    indices = [Index(value = ["vorname", "name", "rufname"])]
+    indices = [Index(value = ["vorname", "name", "rufname"], unique = true)]
 )
 data class PlayerEntity(
     @PrimaryKey(autoGenerate = true)

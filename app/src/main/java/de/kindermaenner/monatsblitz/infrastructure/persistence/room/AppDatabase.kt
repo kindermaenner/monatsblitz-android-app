@@ -26,7 +26,7 @@ import de.kindermaenner.monatsblitz.infrastructure.persistence.room.entity.Tourn
         TournamentPlayerCrossRef::class,
         ModeEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -118,6 +118,23 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    DELETE FROM `players`
+                    WHERE `id` NOT IN (
+                        SELECT MIN(`id`)
+                        FROM `players`
+                        GROUP BY LOWER(`vorname`), LOWER(`name`), LOWER(`rufname`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("DROP INDEX IF EXISTS `index_players_vorname_name_rufname`")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_players_vorname_name_rufname` ON `players` (`vorname`, `name`, `rufname`)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -128,8 +145,16 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "monatsblitz.db"
                 )
-                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
-                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .addMigrations(
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7,
+                        MIGRATION_7_8,
+                        MIGRATION_8_9,
+                        MIGRATION_9_10,
+                        MIGRATION_10_11,
+                        MIGRATION_11_12
+                    )
                     .build().also { INSTANCE = it }
             }
     }

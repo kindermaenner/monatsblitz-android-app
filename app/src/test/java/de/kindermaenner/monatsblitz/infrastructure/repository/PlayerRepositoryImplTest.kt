@@ -362,4 +362,149 @@ class PlayerRepositoryImplTest {
         coVerify { playerDao.markPlayerAsClean(1L) }
         coVerify { playerDao.deleteByIds(listOf(2L)) }
     }
+
+    @Test
+    fun `updatePlayer in standaloneOfflineMode keeps online player dirty without calling remote`() = runTest {
+        val settingsRepo = mockk<SettingsRepository>()
+        every { settingsRepo.standaloneOfflineMode } returns flowOf(true)
+        val offlineRepo = PlayerRepositoryImpl(playerDao, remoteDataSource, settingsRepo)
+        val existing = PlayerEntity(id = 8L, remoteId = 88L, vorname = "Max", name = "Alt", isLocal = false, dirty = false)
+        coEvery { playerDao.getPlayerById(8L) } returns existing
+
+        val updated = offlineRepo.updatePlayer(8L, "Max", "OfflineEdit", "Maxi")
+
+        assertTrue(updated.dirty)
+        assertEquals("OfflineEdit", updated.name)
+        coVerify(exactly = 0) { remoteDataSource.updatePlayer(any(), any()) }
+        coVerify(exactly = 0) { playerDao.markPlayerAsClean(any()) }
+    }
+
+    @Test
+    fun `updatePlayer for unsynced online player without remoteId stays dirty and skips PUT`() = runTest {
+        val existing = PlayerEntity(id = 9L, remoteId = null, vorname = "Neu", name = "Online", isLocal = false, dirty = true)
+        coEvery { playerDao.getPlayerById(9L) } returns existing
+
+        val updated = repository.updatePlayer(9L, "Neu", "Geaendert", null)
+
+        assertTrue(updated.dirty)
+        assertEquals("Geaendert", updated.name)
+        coVerify(exactly = 0) { remoteDataSource.updatePlayer(any(), any()) }
+    }
+
+    @Test
+    fun `updatePlayer rolls back on HTTP 400 and keeps dirty on HTTP 500`() = runTest {
+        val existing = PlayerEntity(id = 8L, remoteId = 88L, vorname = "Max", name = "Alt", isLocal = false, dirty = false)
+        coEvery { playerDao.getPlayerById(8L) } returns existing
+
+        val badRequestBody = """{"message":"Ungültiger Name"}""".toResponseBody("application/json".toMediaType())
+        coEvery { remoteDataSource.updatePlayer(88L, any()) } throws HttpException(Response.error<Any>(400, badRequestBody))
+        try {
+            repository.updatePlayer(8L, "Max", "Bad", null)
+            fail("Expected IllegalArgumentException on HTTP 400")
+        } catch (e: IllegalArgumentException) {
+            assertEquals("Ungültiger Name", e.message)
+        }
+        coVerify { playerDao.update(existing) }
+
+        val serverErrorBody = "".toResponseBody("application/json".toMediaType())
+        coEvery { remoteDataSource.updatePlayer(88L, any()) } throws HttpException(Response.error<Any>(500, serverErrorBody))
+        val updated = repository.updatePlayer(8L, "Max", "RetryLater", null)
+        assertTrue(updated.dirty)
+        assertEquals("RetryLater", updated.name)
+        coVerify(exactly = 0) { playerDao.markPlayerAsClean(8L) }
+    }
+
+    @Test
+    fun `syncPlayers preserves locally edited dirty player when PUT fails and server returns stale name`() = runTest {
+        val dirtyEdited = PlayerEntity(id = 1L, remoteId = 10L, vorname = "LokalNeu", name = "Name", isLocal = false, dirty = true)
+        coEvery { playerDao.getDirtyPlayers() } returns listOf(dirtyEdited)
+        coEvery { remoteDataSource.updatePlayer(10L, any()) } throws RuntimeException("Server unreachable")
+        coEvery { remoteDataSource.getPlayers() } returns listOf(PlayerDto(id = 10L, forename = "ServerAlt", surname = "Name"))
+        coEvery { playerDao.getPlayerByRemoteId(10L) } returns dirtyEdited
+        coEvery { playerDao.getAllPlayers() } returns listOf(dirtyEdited)
+
+        repository.syncPlayers()
+
+        coVerify(exactly = 0) { playerDao.markPlayerAsClean(1L) }
+        coVerify(exactly = 0) { playerDao.update(any()) }
+        coVerify(exactly = 0) { playerDao.deleteByIds(any()) }
+    }
+
+    @Test
+    fun `deletePlayer rejects online player deletion in standaloneOfflineMode`() = runTest {
+        val settingsRepo = mockk<SettingsRepository>()
+        every { settingsRepo.standaloneOfflineMode } returns flowOf(true)
+        val offlineRepo = PlayerRepositoryImpl(playerDao, remoteDataSource, settingsRepo)
+        val online = PlayerEntity(id = 4L, remoteId = 44L, vorname = "Online", name = "Spieler", isLocal = false, dirty = false)
+        coEvery { playerDao.getPlayerById(4L) } returns online
+
+        try {
+            offlineRepo.deletePlayer(4L)
+            fail("Expected IllegalStateException in offline mode")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message!!.contains("Offline-Modus"))
+        }
+
+        coVerify(exactly = 0) { remoteDataSource.deletePlayer(any(), any()) }
+        coVerify(exactly = 0) { playerDao.deleteById(any()) }
+    }
+
+    @Test
+    fun `deletePlayer cleans up locally when server returns HTTP 404`() = runTest {
+        val settingsRepo = mockk<SettingsRepository>()
+        every { settingsRepo.standaloneOfflineMode } returns flowOf(false)
+        every { settingsRepo.maintenanceApiKey } returns flowOf("admin-secret")
+        val repoWithSettings = PlayerRepositoryImpl(playerDao, remoteDataSource, settingsRepo)
+        val online = PlayerEntity(id = 4L, remoteId = 44L, vorname = "Weg", name = "Spieler", isLocal = false, dirty = false)
+        coEvery { playerDao.getPlayerById(4L) } returns online
+        coEvery { remoteDataSource.deletePlayer(44L, "admin-secret") } throws HttpException(
+            Response.error<Any>(404, "".toResponseBody("application/json".toMediaType()))
+        )
+
+        repoWithSettings.deletePlayer(4L)
+
+        coVerify { playerDao.deleteById(4L) }
+    }
+
+    @Test
+    fun `deletePlayer fails and keeps local player on HTTP 401 and on success false`() = runTest {
+        val settingsRepo = mockk<SettingsRepository>()
+        every { settingsRepo.standaloneOfflineMode } returns flowOf(false)
+        every { settingsRepo.maintenanceApiKey } returns flowOf("wrong-key")
+        val repoWithSettings = PlayerRepositoryImpl(playerDao, remoteDataSource, settingsRepo)
+        val online = PlayerEntity(id = 4L, remoteId = 44L, vorname = "Online", name = "Spieler", isLocal = false, dirty = false)
+        coEvery { playerDao.getPlayerById(4L) } returns online
+
+        coEvery { remoteDataSource.deletePlayer(44L, "wrong-key") } throws HttpException(
+            Response.error<Any>(401, "".toResponseBody("application/json".toMediaType()))
+        )
+        try {
+            repoWithSettings.deletePlayer(4L)
+            fail("Expected IllegalStateException on HTTP 401")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message!!.contains("Admin-Authentifizierung"))
+        }
+
+        coEvery { remoteDataSource.deletePlayer(44L, "wrong-key") } returns
+            DeletePlayerResponseDto(success = false, playerId = 44L, deleted = false, message = "Löschen verweigert")
+        try {
+            repoWithSettings.deletePlayer(4L)
+            fail("Expected IllegalStateException on success=false")
+        } catch (e: IllegalStateException) {
+            assertEquals("Löschen verweigert", e.message)
+        }
+
+        coVerify(exactly = 0) { playerDao.deleteById(any()) }
+    }
+
+    @Test
+    fun `deletePlayer deletes unsynced online player without remoteId directly without admin key`() = runTest {
+        val unsyncedOnline = PlayerEntity(id = 5L, remoteId = null, vorname = "Neu", name = "Ungesynct", isLocal = false, dirty = true)
+        coEvery { playerDao.getPlayerById(5L) } returns unsyncedOnline
+
+        repository.deletePlayer(5L)
+
+        coVerify { playerDao.deleteById(5L) }
+        coVerify(exactly = 0) { remoteDataSource.deletePlayer(any(), any()) }
+    }
 }

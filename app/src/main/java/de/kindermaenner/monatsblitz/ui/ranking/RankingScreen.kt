@@ -134,7 +134,6 @@ fun RankingScreen(
 
                     FinalizeConfirmDialog(
                         show = showFinalizeConfirmDialog,
-                        openGamesCount = state.openGamesCount,
                         isLocalOnly = isLocalOnly,
                         onConfirm = {
                             showFinalizeConfirmDialog = false
@@ -232,7 +231,6 @@ private fun RankingTopBar(
 @Composable
 internal fun FinalizeConfirmDialog(
     show: Boolean,
-    openGamesCount: Int,
     isLocalOnly: Boolean = false,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
@@ -242,21 +240,10 @@ internal fun FinalizeConfirmDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (isLocalOnly) "Offline-Turnier abschließen?" else "Turnier abschließen?") },
         text = {
-            Column {
-                if (openGamesCount > 0) {
-                    val gamesLabel = if (openGamesCount == 1) "ist noch 1 Partie" else "sind noch $openGamesCount Partien"
-                    Text(
-                        text = "Achtung: Es $gamesLabel offen!",
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-                if (isLocalOnly) {
-                    Text("Das Offline-Turnier wird abgeschlossen. Es findet keine Übertragung an die Website statt. Danach sind keine Änderungen mehr möglich.")
-                } else {
-                    Text("Die Ergebnisse werden an das WordPress-Backend gesendet und auf der Website veröffentlicht. Danach sind keine Änderungen mehr möglich.")
-                }
+            if (isLocalOnly) {
+                Text("Das Offline-Turnier wird abgeschlossen. Es findet keine Übertragung an die Website statt. Danach sind keine Änderungen mehr möglich.")
+            } else {
+                Text("Die Ergebnisse werden an das WordPress-Backend gesendet und auf der Website veröffentlicht. Danach sind keine Änderungen mehr möglich.")
             }
         },
         confirmButton = {

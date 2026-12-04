@@ -413,36 +413,6 @@ class RankingScreenTest {
     }
 
     @Test
-    fun rankingScreen_openGamesWarning_showsSingularForOneGame() {
-        composeTestRule.setContent {
-            FinalizeConfirmDialog(
-                show = true,
-                openGamesCount = 1,
-                isLocalOnly = false,
-                onConfirm = {},
-                onDismiss = {}
-            )
-        }
-
-        composeTestRule.onNodeWithText("Achtung: Es ist noch 1 Partie offen!").assertExists()
-    }
-
-    @Test
-    fun rankingScreen_openGamesWarning_showsPluralForMultipleGames() {
-        composeTestRule.setContent {
-            FinalizeConfirmDialog(
-                show = true,
-                openGamesCount = 3,
-                isLocalOnly = false,
-                onConfirm = {},
-                onDismiss = {}
-            )
-        }
-
-        composeTestRule.onNodeWithText("Achtung: Es sind noch 3 Partien offen!").assertExists()
-    }
-
-    @Test
     fun rankingScreen_isFinalizing_showsProgressInButton() {
         val tournamentId = 1L
         val rankingItems = listOf(TournamentRankingItem(playerId = 1L, rank = 1, name = "Max", points = 1.0))

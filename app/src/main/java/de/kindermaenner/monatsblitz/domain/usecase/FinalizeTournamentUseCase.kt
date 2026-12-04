@@ -1,5 +1,6 @@
 package de.kindermaenner.monatsblitz.domain.usecase
 
+import de.kindermaenner.monatsblitz.domain.model.GameResult
 import de.kindermaenner.monatsblitz.domain.repository.SettingsRepository
 import de.kindermaenner.monatsblitz.domain.repository.TournamentRepository
 import kotlinx.coroutines.flow.first
@@ -16,6 +17,13 @@ class FinalizeTournamentUseCase(
     suspend operator fun invoke(tournamentId: Long) {
         val tournament = tournamentRepository.getTournamentById(tournamentId)
             ?: throw IllegalStateException("Turnier mit ID $tournamentId nicht gefunden")
+
+        val openGamesCount = tournament.games.values.count {
+            it.leg <= tournament.rounds && it.result == GameResult.Open
+        }
+        check(openGamesCount == 0) {
+            "Turnier kann nicht abgeschlossen werden: Es sind noch $openGamesCount Partien offen."
+        }
 
         // 0. Sicherheits-Netz: Lokalen Turnier-Dump vor Finalisierung sichern
         createTournamentDumpUseCase?.invoke(tournamentId)

@@ -291,5 +291,55 @@ class FinalizeTournamentUseCaseTest {
         coVerify(exactly = 0) { syncGameResultsUseCase() }
         coVerify(exactly = 0) { tournamentRepository.submitResultsAndFinalize(any()) }
     }
+
+    @Test
+    fun `invoke throws exception and blocks finalization when open games exist`() = runTest {
+        val tournamentId = 16L
+        val tournament = Tournament(
+            id = tournamentId,
+            mode = GameMode.BLITZ_3_2,
+            date = LocalDate.now(),
+            rounds = 1,
+            players = emptyList(),
+            games = mapOf(
+                1L to de.kindermaenner.monatsblitz.domain.model.Game(1L, 1L, 2L, leg = 1, result = de.kindermaenner.monatsblitz.domain.model.GameResult.Win),
+                2L to de.kindermaenner.monatsblitz.domain.model.Game(2L, 1L, 3L, leg = 1, result = de.kindermaenner.monatsblitz.domain.model.GameResult.Open)
+            )
+        )
+        coEvery { tournamentRepository.getTournamentById(tournamentId) } returns tournament
+
+        try {
+            useCase(tournamentId)
+            fail("Should throw IllegalStateException when open games exist")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message?.contains("1 Partien offen") == true)
+        }
+
+        coVerify(exactly = 0) { createTournamentDumpUseCase.invoke(any()) }
+        coVerify(exactly = 0) { syncPlayersUseCase() }
+        coVerify(exactly = 0) { tournamentRepository.submitResultsAndFinalize(any()) }
+        coVerify(exactly = 0) { tournamentRepository.finalizeLocalTournament(any()) }
+    }
+
+    @Test
+    fun `invoke ignores open games from inactive rounds exceeding tournament rounds`() = runTest {
+        val tournamentId = 17L
+        val tournament = Tournament(
+            id = tournamentId,
+            mode = GameMode.BLITZ_3_2,
+            date = LocalDate.now(),
+            rounds = 1,
+            players = emptyList(),
+            games = mapOf(
+                1L to de.kindermaenner.monatsblitz.domain.model.Game(1L, 1L, 2L, leg = 1, result = de.kindermaenner.monatsblitz.domain.model.GameResult.Win),
+                2L to de.kindermaenner.monatsblitz.domain.model.Game(2L, 1L, 2L, leg = 2, result = de.kindermaenner.monatsblitz.domain.model.GameResult.Open)
+            )
+        )
+        coEvery { tournamentRepository.getTournamentById(tournamentId) } returns tournament
+
+        useCase(tournamentId)
+
+        coVerify(exactly = 1) { tournamentRepository.submitResultsAndFinalize(tournamentId) }
+    }
 }
 

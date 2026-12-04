@@ -241,9 +241,9 @@ internal fun FinalizeConfirmDialog(
         title = { Text(if (isLocalOnly) "Offline-Turnier abschließen?" else "Turnier abschließen?") },
         text = {
             if (isLocalOnly) {
-                Text("Das Offline-Turnier wird abgeschlossen. Es findet keine Übertragung an die Website statt. Danach sind keine Änderungen mehr möglich.")
+                Text("Das Offline-Turnier wird abgeschlossen. Es findet keine Übertragung an die Vereinswebsite statt. Danach sind keine Änderungen mehr möglich.")
             } else {
-                Text("Die Ergebnisse werden an das WordPress-Backend gesendet und auf der Website veröffentlicht. Danach sind keine Änderungen mehr möglich.")
+                Text("Die Ergebnisse werden an deine Vereinswebsite übertragen und dort veröffentlicht. Danach sind keine Änderungen mehr möglich.")
             }
         },
         confirmButton = {
@@ -305,9 +305,9 @@ private fun FinalizeSuccessDialog(
         text = {
             Text(
                 if (isLocalOnly) {
-                    "Das Offline-Turnier wurde erfolgreich abgeschlossen. Es wurden keine Daten an die Website übertragen. Du kannst die Ergebnisse jetzt als PDF speichern oder teilen."
+                    "Das Offline-Turnier wurde erfolgreich abgeschlossen. Es wurden keine Daten an die Vereinswebsite übertragen. Du kannst die Ergebnisse jetzt als PDF speichern oder teilen."
                 } else {
-                    "Das Turnier wurde erfolgreich finalisiert und auf der Vereins-Website veröffentlicht."
+                    "Das Turnier wurde erfolgreich abgeschlossen und auf der Vereinswebsite veröffentlicht."
                 }
             )
         },

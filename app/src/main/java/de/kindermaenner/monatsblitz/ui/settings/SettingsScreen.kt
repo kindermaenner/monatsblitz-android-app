@@ -99,6 +99,9 @@ import de.kindermaenner.monatsblitz.domain.model.QrSetupConfig
 import de.kindermaenner.monatsblitz.domain.model.TournamentDumpFileInfo
 import de.kindermaenner.monatsblitz.domain.repository.ConnectionTestResult
 import de.kindermaenner.monatsblitz.domain.util.QrSetupParser
+import de.kindermaenner.monatsblitz.ui.components.HelpBottomSheet
+import de.kindermaenner.monatsblitz.ui.components.HelpIconButton
+import de.kindermaenner.monatsblitz.ui.components.HelpTopic
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -136,6 +139,7 @@ fun SettingsScreen(
 
     var isPasswordVisible by remember { mutableStateOf(false) }
     var showExitWithoutConfigDialog by remember { mutableStateOf(false) }
+    var activeHelpTopic by remember { mutableStateOf<HelpTopic?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
 
@@ -173,6 +177,13 @@ fun SettingsScreen(
                 showExitWithoutConfigDialog = false
                 onBack()
             }
+        )
+    }
+
+    activeHelpTopic?.let { topic ->
+        HelpBottomSheet(
+            topic = topic,
+            onDismiss = { activeHelpTopic = null }
         )
     }
 
@@ -237,7 +248,8 @@ fun SettingsScreen(
 
             OperatingModeSection(
                 standaloneOfflineMode = standaloneOfflineMode,
-                onStandaloneOfflineModeChanged = { viewModel.setStandaloneOfflineMode(it) }
+                onStandaloneOfflineModeChanged = { viewModel.setStandaloneOfflineMode(it) },
+                onShowHelp = { activeHelpTopic = SettingsHelpTopics.operatingMode }
             )
 
             WordPressServerSection(
@@ -266,7 +278,8 @@ fun SettingsScreen(
                 onTestConnection = { viewModel.testConnection() },
                 onSaveSettings = { viewModel.saveSettings() },
                 onToggleAutoAdopt = { viewModel.setAutoAdoptOpenTournament(it) },
-                onToggleDetailedSync = { viewModel.setShowDetailedSyncIndicators(it) }
+                onToggleDetailedSync = { viewModel.setShowDetailedSyncIndicators(it) },
+                onShowHelp = { activeHelpTopic = it }
             )
 
             DisplaySettingsSection(
@@ -289,7 +302,8 @@ fun SettingsScreen(
                 availableModes = availableModes,
                 onTypeChanged = { viewModel.setModePreselectionType(it) },
                 onFixedModeChanged = { viewModel.setFixedMode(it) },
-                onToggleRotationMode = { viewModel.toggleRotationMode(it) }
+                onToggleRotationMode = { viewModel.toggleRotationMode(it) },
+                onShowHelp = { activeHelpTopic = SettingsHelpTopics.modePreselection }
             )
 
             TournamentBackupCard(
@@ -297,6 +311,7 @@ fun SettingsScreen(
                 dumpRetentionMonths = dumpRetentionMonths,
                 dumps = dumps,
                 onAutoCleanupChanged = { viewModel.setAutoCleanupDumps(it) },
+                onShowHelp = { activeHelpTopic = SettingsHelpTopics.tournamentBackup },
                 onShareDump = { fileName ->
                     val file = viewModel.getDumpFile(fileName)
                     if (file != null && file.exists()) {
@@ -402,14 +417,26 @@ private fun SettingsSectionCard(
 @Composable
 private fun OperatingModeSection(
     standaloneOfflineMode: Boolean,
-    onStandaloneOfflineModeChanged: (Boolean) -> Unit
+    onStandaloneOfflineModeChanged: (Boolean) -> Unit,
+    onShowHelp: () -> Unit
 ) {
     SettingsSectionCard {
-        Text(
-            text = "Betriebsmodus",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Betriebsmodus",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            HelpIconButton(
+                contentDescription = "Hilfe zum Betriebsmodus",
+                testTag = "help_operating_mode",
+                onClick = onShowHelp
+            )
+        }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = "Wähle aus, wie Monatsblitz auf diesem Gerät betrieben werden soll:",
@@ -446,7 +473,7 @@ private fun OperatingModeSection(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Synchronisiert Spieler, Turniere und Ergebnisse mit dem Monatsblitz-WordPress-Plugin.",
+                        text = "Verbindet die App mit deiner Vereinswebsite. Spieler, Turniere und Ergebnisse werden automatisch synchronisiert.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -459,7 +486,9 @@ private fun OperatingModeSection(
         // Option B: Dauerhafter Offline-Betrieb
         Card(
             onClick = { onStandaloneOfflineModeChanged(true) },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("standalone_offline_option"),
             colors = CardDefaults.cardColors(
                 containerColor = if (standaloneOfflineMode) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
             ),
@@ -469,37 +498,25 @@ private fun OperatingModeSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RadioButton(
-                        selected = standaloneOfflineMode,
-                        onClick = { onStandaloneOfflineModeChanged(true) }
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column {
-                        Text(
-                            text = "Dauerhafter Offline-Betrieb",
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "App komplett ohne WordPress-Server nutzen (z. B. für Vereinsfeste, Jugend- oder private Turniere).",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Switch(
-                    checked = standaloneOfflineMode,
-                    onCheckedChange = onStandaloneOfflineModeChanged,
-                    modifier = Modifier.testTag("standalone_offline_switch")
+                RadioButton(
+                    selected = standaloneOfflineMode,
+                    onClick = { onStandaloneOfflineModeChanged(true) }
                 )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Dauerhafter Offline-Betrieb",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Ohne Vereinswebsite und Internet. Alle Daten bleiben nur auf diesem Gerät – ideal für Vereinsfeste oder Jugendturniere.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -523,7 +540,8 @@ private fun WordPressServerSection(
     onTestConnection: () -> Unit,
     onSaveSettings: () -> Unit,
     onToggleAutoAdopt: (Boolean) -> Unit,
-    onToggleDetailedSync: (Boolean) -> Unit
+    onToggleDetailedSync: (Boolean) -> Unit,
+    onShowHelp: (HelpTopic) -> Unit
 ) {
     AnimatedVisibility(
         visible = !standaloneOfflineMode,
@@ -567,16 +585,22 @@ private fun WordPressServerSection(
 
             SettingToggleItem(
                 title = "Offene Server-Turniere automatisch fortsetzen",
-                description = "Übernimmt ein offenes Turnier vom Server beim App-Start automatisch ohne Nachfrage.",
+                description = "Lädt ein laufendes Vereinsturnier beim App-Start direkt weiter, ohne vorher nachzufragen.",
                 checked = autoAdoptOpenTournament,
-                onToggle = onToggleAutoAdopt
+                onToggle = onToggleAutoAdopt,
+                helpContentDescription = "Hilfe zum automatischen Fortsetzen",
+                helpTestTag = "help_auto_adopt",
+                onHelpClick = { onShowHelp(SettingsHelpTopics.autoAdoptOpenTournament) }
             )
 
             SettingToggleItem(
-                title = "Detaillierte Sync-Indikatoren",
-                description = "Zeigt kleine Statuspunkte an ungespeicherten Zellen und neuen Spielern, bis sie synchronisiert sind.",
+                title = "Übertragungsstatus in der Tabelle anzeigen",
+                description = "Zeigt kleine farbige Punkte an Ergebnissen und neuen Spielern, ob sie bereits übertragen wurden.",
                 checked = showDetailedSync,
-                onToggle = onToggleDetailedSync
+                onToggle = onToggleDetailedSync,
+                helpContentDescription = "Hilfe zum Übertragungsstatus",
+                helpTestTag = "help_sync_indicators",
+                onHelpClick = { onShowHelp(SettingsHelpTopics.syncIndicators) }
             )
         }
     }
@@ -612,7 +636,7 @@ private fun DisplaySettingsSection(
         if (useShortPlayerNames) {
             SettingToggleItem(
                 title = "Hinterlegte Rufnamen bevorzugen",
-                description = "Verwendet den Rufnamen als Kurznamen (z. B. 'Thien' statt 'Pham D.'), falls vorhanden.",
+                description = "Verwendet den Rufnamen als Kurznamen (z. B. 'Alex' statt 'Alexander M.'), falls vorhanden.",
                 checked = preferRufnameAsShortName,
                 onToggle = onPreferRufnameChanged
             )
@@ -644,7 +668,8 @@ private fun TournamentPreselectionCard(
     availableModes: List<GameMode>,
     onTypeChanged: (ModePreselectionType) -> Unit,
     onFixedModeChanged: (String) -> Unit,
-    onToggleRotationMode: (String) -> Unit
+    onToggleRotationMode: (String) -> Unit,
+    onShowHelp: () -> Unit
 ) {
     SettingsSectionCard(verticalSpacing = 12.dp) {
         ModePreselectionSection(
@@ -654,7 +679,8 @@ private fun TournamentPreselectionCard(
             availableModes = availableModes,
             onTypeChanged = onTypeChanged,
             onFixedModeChanged = onFixedModeChanged,
-            onToggleRotationMode = onToggleRotationMode
+            onToggleRotationMode = onToggleRotationMode,
+            onShowHelp = onShowHelp
         )
     }
 }
@@ -665,16 +691,28 @@ private fun TournamentBackupCard(
     dumpRetentionMonths: Int,
     dumps: List<TournamentDumpFileInfo>,
     onAutoCleanupChanged: (Boolean) -> Unit,
+    onShowHelp: () -> Unit,
     onShareDump: (String) -> Unit
 ) {
     SettingsSectionCard(verticalSpacing = 12.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Turnier-Datensicherung",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            HelpIconButton(
+                contentDescription = "Hilfe zur Turnier-Datensicherung",
+                testTag = "help_tournament_backup",
+                onClick = onShowHelp
+            )
+        }
         Text(
-            text = "Turnier-Datensicherung (Haltenetz)",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Text(
-            text = "Vor dem Finalisieren eines Turniers wird automatisch eine vollständige Sicherung lokal auf dem Gerät gespeichert.",
+            text = "Vor dem Abschließen eines Turniers wird automatisch eine vollständige Sicherung lokal auf dem Gerät gespeichert.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -686,7 +724,7 @@ private fun TournamentBackupCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Alte Dumps automatisch bereinigen",
+                    text = "Alte Sicherungen automatisch löschen",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Text(
@@ -711,7 +749,7 @@ private fun TournamentBackupCard(
 
         if (dumps.isEmpty()) {
             Text(
-                text = "Noch keine Sicherungen vorhanden. Sicherungen entstehen automatisch vor jedem Finalisieren.",
+                text = "Noch keine Sicherungen vorhanden. Sicherungen entstehen automatisch vor jedem Abschließen.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -908,7 +946,7 @@ private fun AdminLockedContent(
     onVerify: () -> Unit
 ) {
     Text(
-        text = "Gib den WordPress-Wartungsschlüssel (MB_MAINTENANCE_KEY) ein, um erweiterte administrative Aktionen wie Turnier-Wiedereröffnung oder Beitragsneugenerierung freizuschalten.",
+        text = "Nur für Vereins-Administratoren – für den normalen Turnierbetrieb nicht erforderlich. Gib den WordPress-Wartungsschlüssel ein, um erweiterte Aktionen wie das Wiedereröffnen eines Turniers freizuschalten.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
@@ -1032,7 +1070,7 @@ private fun AdminReopenTournamentCard(
 
     AdminActionCard(
         title = "Turnier wieder öffnen",
-        description = "Setzt ein finalisiertes Turnier auf dem Server wieder auf den Status 'open' zurück. Dadurch können Runden oder Ergebnisse erneut korrigiert und synchronisiert werden."
+        description = "Setzt ein abgeschlossenes Turnier auf dem Server wieder auf den Status „offen“ zurück. Dadurch können Runden oder Ergebnisse erneut korrigiert und synchronisiert werden."
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1081,7 +1119,7 @@ private fun AdminRecreatePostsCard(
         ) {
             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Beiträge neu generieren (/recreatePosts)")
+            Text("Beiträge neu generieren")
         }
     }
 }
@@ -1092,8 +1130,8 @@ private fun AdminRestoreDumpCard(
     onPickFile: () -> Unit
 ) {
     AdminActionCard(
-        title = "Backup-Dump wiederherstellen",
-        description = "Importiert einen gesicherten JSON-Dump in die lokale Datenbank, markiert das Turnier als unfinalisiert und bereitet es für den erneuten Abgleich mit dem Server vor."
+        title = "Turnier-Sicherung wiederherstellen",
+        description = "Importiert eine gesicherte Turnierdatei in die lokale Datenbank, markiert das Turnier wieder als offen und bereitet es für den erneuten Abgleich mit der Vereinswebsite vor."
     ) {
         Button(
             onClick = onPickFile,
@@ -1104,7 +1142,7 @@ private fun AdminRestoreDumpCard(
         ) {
             Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text("JSON-Dump importieren")
+            Text("Sicherungsdatei importieren")
         }
     }
 }
@@ -1192,8 +1230,8 @@ internal fun RestoreConfirmDialog(
         title = { Text("Backup wiederherstellen?") },
         text = {
             Text(
-                "Dieses Backup wird in die lokale Datenbank eingespielt. " +
-                "Das Turnier wird wieder als unfinalisiert markiert und kann synchronisiert werden. " +
+                "Diese Sicherung wird in die lokale Datenbank eingespielt. " +
+                "Das Turnier wird wieder als offen markiert und kann synchronisiert werden. " +
                 "Möchtest du fortfahren?"
             )
         },
@@ -1329,6 +1367,11 @@ private fun ServerConnectionHeader(onScanQr: () -> Unit) {
             Spacer(modifier = Modifier.width(8.dp))
             Text("QR-Code scannen")
         }
+        Text(
+            text = "Den QR-Code findest du im WordPress-Admin unter Einstellungen → Monatsblitz.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
@@ -1402,7 +1445,7 @@ private fun ApiKeyField(
     SecretKeyTextField(
         value = apiKey,
         onValueChange = onValueChange,
-        label = "API-Schlüssel (X-MB-Key)",
+        label = "Verbindungsschlüssel (API-Key)",
         placeholder = "Geheimer Schlüssel",
         supportingText = "Im WordPress-Admin unter Einstellungen → Monatsblitz",
         isVisible = isVisible,
@@ -1517,7 +1560,10 @@ private fun SettingToggleItem(
     title: String,
     description: String,
     checked: Boolean,
-    onToggle: (Boolean) -> Unit
+    onToggle: (Boolean) -> Unit,
+    helpContentDescription: String? = null,
+    helpTestTag: String? = null,
+    onHelpClick: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -1527,10 +1573,23 @@ private fun SettingToggleItem(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (onHelpClick != null && helpContentDescription != null && helpTestTag != null) {
+                    HelpIconButton(
+                        contentDescription = helpContentDescription,
+                        testTag = helpTestTag,
+                        onClick = onHelpClick
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = description,
@@ -1554,13 +1613,25 @@ private fun ModePreselectionSection(
     availableModes: List<GameMode>,
     onTypeChanged: (ModePreselectionType) -> Unit,
     onFixedModeChanged: (String) -> Unit,
-    onToggleRotationMode: (String) -> Unit
+    onToggleRotationMode: (String) -> Unit,
+    onShowHelp: () -> Unit
 ) {
-    Text(
-        text = "Turnier-Vorauswahl",
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.primary
-    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Turnier-Vorauswahl",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+        HelpIconButton(
+            contentDescription = "Hilfe zur Turnier-Vorauswahl",
+            testTag = "help_mode_preselection",
+            onClick = onShowHelp
+        )
+    }
 
     Text(
         text = "Legt fest, welcher Spielmodus beim Erstellen eines neuen Turniers vorgeschlagen wird. Wird beim QR-Code-Scan automatisch von der Vereinswebsite übernommen.",
@@ -1717,7 +1788,7 @@ private fun ActivePlayersCutoffSection(
     )
 
     Text(
-        text = "Spieler mit einer Teilnahme innerhalb dieses Zeitraums gelten als aktiv.",
+        text = "Steuert den Filter „Aktive“ bei der Spielerauswahl. Andere Spieler bleiben über „Alle anzeigen“ jederzeit verfügbar.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )

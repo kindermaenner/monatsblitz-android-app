@@ -125,7 +125,7 @@ class RankingScreenTest {
 
         composeTestRule.onNodeWithText("Turnier abschließen").performClick()
         composeTestRule.onNodeWithText("Offline-Turnier abschließen?").assertExists()
-        composeTestRule.onNodeWithText("Das Offline-Turnier wird abgeschlossen. Es findet keine Übertragung an die Website statt. Danach sind keine Änderungen mehr möglich.").assertExists()
+        composeTestRule.onNodeWithText("Das Offline-Turnier wird abgeschlossen. Es findet keine Übertragung an die Vereinswebsite statt. Danach sind keine Änderungen mehr möglich.").assertExists()
     }
 
     @Test
@@ -345,7 +345,7 @@ class RankingScreenTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithText("Offline-Turnier abgeschlossen").assertExists()
-        composeTestRule.onNodeWithText("Das Offline-Turnier wurde erfolgreich abgeschlossen. Es wurden keine Daten an die Website übertragen. Du kannst die Ergebnisse jetzt als PDF speichern oder teilen.").assertExists()
+        composeTestRule.onNodeWithText("Das Offline-Turnier wurde erfolgreich abgeschlossen. Es wurden keine Daten an die Vereinswebsite übertragen. Du kannst die Ergebnisse jetzt als PDF speichern oder teilen.").assertExists()
 
         composeTestRule.onNodeWithTag("finalize_export_pdf_button").assertExists()
 

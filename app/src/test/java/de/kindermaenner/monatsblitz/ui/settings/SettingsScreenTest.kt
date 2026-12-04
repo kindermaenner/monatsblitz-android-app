@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import de.kindermaenner.monatsblitz.domain.model.GameMode
 import de.kindermaenner.monatsblitz.domain.repository.SettingsRepository
@@ -69,8 +70,8 @@ class SettingsScreenTest {
         }
 
         composeTestRule.onNodeWithText("Einstellungen").assertExists()
-        composeTestRule.onNodeWithText("Detaillierte Sync-Indikatoren").assertExists()
-        composeTestRule.onNodeWithText("Zeigt kleine Statuspunkte an ungespeicherten Zellen und neuen Spielern, bis sie synchronisiert sind.").assertExists()
+        composeTestRule.onNodeWithText("Übertragungsstatus in der Tabelle anzeigen").assertExists()
+        composeTestRule.onNodeWithText("Zeigt kleine farbige Punkte an Ergebnissen und neuen Spielern, ob sie bereits übertragen wurden.").assertExists()
 
         composeTestRule.onNodeWithContentDescription("Zurück").performClick()
         assertTrue("Back button should trigger onBack", backClicked)
@@ -89,7 +90,7 @@ class SettingsScreenTest {
             )
         }
 
-        composeTestRule.onNodeWithText("Detaillierte Sync-Indikatoren")
+        composeTestRule.onNodeWithText("Übertragungsstatus in der Tabelle anzeigen")
             .performScrollTo()
             .performClick()
         composeTestRule.waitForIdle()
@@ -247,14 +248,14 @@ class SettingsScreenTest {
 
         // Section 1: Betriebsmodus exists
         composeTestRule.onNodeWithText("Betriebsmodus").assertExists()
-        composeTestRule.onNodeWithTag("standalone_offline_switch").assertExists()
+        composeTestRule.onNodeWithTag("standalone_offline_option").assertExists()
 
         // Section 2: Server & Sync are hidden
         composeTestRule.onNodeWithTag("server_url_input").assertDoesNotExist()
         composeTestRule.onNodeWithTag("api_key_input").assertDoesNotExist()
         composeTestRule.onNodeWithTag("scan_qr_button").assertDoesNotExist()
         composeTestRule.onNodeWithText("Offene Server-Turniere automatisch fortsetzen").assertDoesNotExist()
-        composeTestRule.onNodeWithText("Detaillierte Sync-Indikatoren").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Übertragungsstatus in der Tabelle anzeigen").assertDoesNotExist()
 
         // Section 3: Darstellung and Section 4: Turnier-Vorauswahl remain visible
         composeTestRule.onNodeWithText("Darstellung").performScrollTo().assertExists()
@@ -835,5 +836,69 @@ class SettingsScreenTest {
         } finally {
             de.kindermaenner.monatsblitz.ui.util.ErrorReportSender.diagnosticsProvider = previousProvider
         }
+    }
+
+    @Test
+    fun settingsScreen_displaysQrCodeHintUnderScanButton() {
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
+
+        composeTestRule.setContent {
+            SettingsScreen(viewModel = viewModel, onBack = {})
+        }
+
+        composeTestRule.onNodeWithText(
+            "Den QR-Code findest du im WordPress-Admin unter Einstellungen → Monatsblitz."
+        ).performScrollTo().assertExists()
+    }
+
+    @Test
+    fun settingsScreen_helpIcons_openAndDismissBottomSheets() {
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
+
+        composeTestRule.setContent {
+            SettingsScreen(viewModel = viewModel, onBack = {})
+        }
+
+        val helpCases = listOf(
+            "help_operating_mode" to "Einzelnes Turnier lokal austragen",
+            "help_auto_adopt" to "Offene Server-Turniere fortsetzen",
+            "help_sync_indicators" to "Punkte in der Kreuztabelle",
+            "help_mode_preselection" to "Die Reihenfolge in der Rotation legst du einfach durch An- und Abhaken der gewünschten Modi fest.",
+            "help_tournament_backup" to "Wofür ist „Teilen“ gedacht?"
+        )
+
+        helpCases.forEach { (tag, expectedText) ->
+            composeTestRule.onNodeWithTag(tag)
+                .performScrollTo()
+                .performClick()
+            composeTestRule.waitForIdle()
+
+            composeTestRule.onNodeWithTag("help_bottom_sheet").assertExists()
+            composeTestRule.onNodeWithText(expectedText).assertExists()
+
+            composeTestRule.onNodeWithTag("help_bottom_sheet_close_button")
+                .performScrollTo()
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            composeTestRule.waitForIdle()
+
+            composeTestRule.onNodeWithTag("help_bottom_sheet").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun settingsScreen_clickingToggleHelpIcon_doesNotToggleSetting() {
+        val viewModel = SettingsViewModel(settingsRepository, backendMaintenanceRepository)
+
+        composeTestRule.setContent {
+            SettingsScreen(viewModel = viewModel, onBack = {})
+        }
+
+        composeTestRule.onNodeWithTag("help_sync_indicators")
+            .performScrollTo()
+            .performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("help_bottom_sheet").assertExists()
+        coVerify(exactly = 0) { settingsRepository.setShowDetailedSyncIndicators(any()) }
     }
 }

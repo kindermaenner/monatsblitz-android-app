@@ -118,3 +118,15 @@ Die App dient als mobiles Werkzeug für Turnierleiter, um monatliche Blitzschach
         *   **Abgeschlossenes Turnier wieder öffnen** (`POST /tournament/reopen`) und lokal reaktivieren.
         *   **Alle WordPress-Turnierbeiträge neu generieren** (`POST /recreatePosts`).
         *   **Turnier-Backup (JSON-Dump) wiederherstellen** (Import in die lokale Datenbank zur erneuten Synchronisation/Bearbeitung).
+
+## 1.8 Nutzerführung & Kontextbezogene Hilfe
+*   **Grundsatz:** Die App verzichtet bewusst auf ein Erststart-Tutorial und eine zentrale FAQ-Rubrik. Jede Einstellung wird einzeln auf ihren tatsächlichen Erklärungsbedarf geprüft, sodass die Oberfläche übersichtlich bleibt.
+*   **Kontextbezogene Hilfe via Bottom Sheet:** Bei komplexeren Einstellungen öffnet ein dezentes `?`-Icon neben der Überschrift ein Material-3-`ModalBottomSheet` mit einer kurzen, praxisnahen Erklärung aus Sicht eines Schachturnierleiters.
+*   **Gezielte Hilfepunkte in den Einstellungen:**
+    *   **Betriebsmodus:** Unterschied zwischen *WordPress-Vereinswebsite*, *Dauerhafter Offline-Betrieb* und dem lokalen Austragen eines einzelnen Turniers; Hinweis auf jederzeitigen Wechsel.
+    *   **WordPress & QR-Code:** Kompakter Hinweis direkt am Button *„QR-Code scannen“*, wo der Code im WordPress-Admin zu finden ist.
+    *   **Offene Server-Turniere automatisch fortsetzen:** Erklärung, wann offene Server-Turniere entstehen (z. B. Gerätewechsel) und wie sich die App bei deaktivierter Automatik verhält.
+    *   **Übertragungsstatus / Sync-Indikatoren:** Kurze Legende zu den Statussymbolen und -punkten in der Kreuztabelle.
+    *   **Turnier-Vorauswahl (insb. Rotation):** Funktionsweise von *Keine*, *Fester Modus* und *Rotation* inkl. Reihenfolge, Server-Abgleich und Überschreibbarkeit beim Turnierstart.
+    *   **Turnier-Datensicherung:** Zweck der automatischen Sicherung vor dem Abschließen und der Teilen-Funktion.
+*   **Sprache & Klarheit:** Einheitliche, verständliche Begriffe (*Abschließen*, *Sicherungen*, *Vereinswebsite*) und ausschließlich generische Beispielnamen in Hinweistexten. Admin-/Wartungsfunktionen werden klar als *„für den normalen Turnierbetrieb nicht erforderlich“* abgegrenzt.

@@ -98,3 +98,23 @@ Für die Turniermodi setzt die Architektur auf ein zweistufiges Konzept:
 *   **QR-Code-Setup:** `GmsBarcodeScanning` liest den Konfigurations-QR-Code aus dem WordPress-Admin; `QrSetupParser` (`domain/util/`) parst JSON- oder URI-Payloads in `QrSetupConfig`.
 *   **Fehler- & Crash-Diagnose:** `CrashReportStore` (`UncaughtExceptionHandler`) und `AppLogCollector` werden über das Domain-Interface `DiagnosticsProvider` an `ErrorReportSender` angebunden, der E-Mail-Berichte samt Diagnose-Anhang (`monatsblitz-diagnose.txt`) erzeugt.
 *   **Architektur-Absicherung:** `ArchitectureLayerTest` prüft automatisch in den Unit-Tests, dass `domain/` keine `infrastructure`/`ui`/`android`/`retrofit2`-Imports und `ui/` keine `infrastructure`-Imports enthält.
+
+### 8.9 Nutzerführung, kontextbezogene Hilfe & UI-Sprache
+Die App soll für Schachturnierleiter möglichst selbsterklärend sein und gezielt dort unterstützen, wo tatsächlich Erklärungsbedarf besteht — ohne die Oberfläche mit Tutorials, FAQs oder Textwänden zu überladen.
+
+*   **Dreistufiges Hilfekonzept (Progressive Disclosure):**
+    1. **Keine zusätzliche Erklärung:** Selbsterklärende Bedienelemente (z. B. Sortieroptionen, Standard-Schaltflächen) erhalten keinen zusätzlichen Hilfetext.
+    2. **Kompakte Inline-Beschreibung (max. 2–3 Zeilen):** Direkt unter der Einstellungsüberschrift; beschreibt kurz die Wirkung und bei Bedarf den typischen Anwendungsfall.
+    3. **Kontextbezogene Zusatzhilfe (`?`-Icon → `ModalBottomSheet`):** Sparsam eingesetzt — ausschließlich bei komplexeren Konzepten mit echten Folgefragen (z. B. Betriebsmodus vs. einzelnes lokales Turnier, Modus-Rotation, automatisches Fortsetzen, Sync-Status, Datensicherung). Die Anzeige im Material-3-`ModalBottomSheet` hält die Einstellungsseite ruhig und vermeidet Layout-Sprünge.
+*   **UI-Sprache (Turnierleiter- statt Entwicklersicht):**
+    *   Kurze, verständliche Sätze ohne technische Fachbegriffe oder interne Bezeichner.
+    *   Durchgängige Begriffsvereinheitlichung in der gesamten UI:
+        *   *„Abschließen“* statt *„Finalisieren“*
+        *   *„Sicherungen“* statt *„Dumps“* / *„Haltenetz“*
+        *   *„Vereinswebsite“* statt *„WordPress-Backend“*
+        *   *„Verbindungsschlüssel“* statt technischer Header-Namen (z. B. `X-MB-Key`)
+    *   **Beispielnamen:** Beispiele in Hinweistexten (z. B. Kurznamen, Rufnamen) verwenden ausschließlich klar fiktive, generische Namen — keine Namen realer Vereinsmitglieder.
+*   **UX-Prüfkriterium bei neuen Einstellungen:**
+    *   *„Versteht jemand, der Monatsblitz zum ersten Mal benutzt, welche Auswirkung seine Auswahl auf das Turnier hat?“*
+    *   Neue Einstellungen werden einzeln auf ihren Erklärungsbedarf geprüft, bevor Text oder ein `?`-Icon ergänzt wird.
+*   **Ausdrückliche Nicht-Ziele:** Keine erzwungene Einführung beim Erststart, kein umfangreiches Tutorial, keine zentrale Hilfe-/FAQ-Rubrik und keine `?`-Icons an jeder Einstellung.

@@ -948,7 +948,7 @@ private fun TournamentSettingsServerOption(
             Column(modifier = Modifier.weight(1f)) {
                 Text("Nur lokal austragen", style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "Nicht auf Website veröffentlichen",
+                    "Bleibt nur auf diesem Gerät – keine Übertragung an die Vereinswebsite",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

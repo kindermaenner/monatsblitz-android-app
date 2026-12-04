@@ -500,31 +500,29 @@ class RankingScreenTest {
         every { tournamentRepository.observeTournament(tournamentId) } returns flowOf(tournament)
 
         val viewModel = RankingViewModel(tournamentId, tournamentRepository, mockk(relaxed = true))
+        var exportedTournament: Tournament? = null
+        var exportedRankings: List<TournamentRankingItem>? = null
 
-        io.mockk.mockkObject(de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator)
-        try {
-            every {
-                de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator.generateAndSharePdf(any(), any(), any())
-            } returns Unit
-
-            composeTestRule.setContent {
-                RankingScreen(viewModel = viewModel, onBack = {})
-            }
-            composeTestRule.waitForIdle()
-
-            composeTestRule.onNodeWithTag("export_pdf_button").performClick()
-            composeTestRule.waitForIdle()
-
-            io.mockk.verify(exactly = 1) {
-                de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator.generateAndSharePdf(
-                    context = any(),
-                    tournament = tournament,
-                    rankingRows = any()
-                )
-            }
-        } finally {
-            io.mockk.unmockkObject(de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator)
+        composeTestRule.setContent {
+            RankingScreen(
+                viewModel = viewModel,
+                onBack = {},
+                onExportPdf = { t, r ->
+                    exportedTournament = t
+                    exportedRankings = r
+                }
+            )
         }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("export_pdf_button").performClick()
+        composeTestRule.waitForIdle()
+
+        org.junit.Assert.assertEquals(tournament, exportedTournament)
+        org.junit.Assert.assertEquals(1, exportedRankings?.size)
+        org.junit.Assert.assertEquals(1L, exportedRankings?.first()?.playerId)
+        org.junit.Assert.assertEquals(2.0, exportedRankings?.first()?.points ?: 0.0, 0.001)
+        org.junit.Assert.assertEquals(1, exportedRankings?.first()?.rank)
     }
 
     @Test
@@ -535,23 +533,21 @@ class RankingScreenTest {
         every { tournamentRepository.observeTournament(tournamentId) } returns flowOf(null)
 
         val viewModel = RankingViewModel(tournamentId, tournamentRepository, mockk(relaxed = true))
+        var exportCalled = false
 
-        io.mockk.mockkObject(de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator)
-        try {
-            composeTestRule.setContent {
-                RankingScreen(viewModel = viewModel, onBack = {})
-            }
-            composeTestRule.waitForIdle()
-
-            composeTestRule.onNodeWithTag("export_pdf_button").performClick()
-            composeTestRule.waitForIdle()
-
-            io.mockk.verify(exactly = 0) {
-                de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator.generateAndSharePdf(any(), any(), any())
-            }
-        } finally {
-            io.mockk.unmockkObject(de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator)
+        composeTestRule.setContent {
+            RankingScreen(
+                viewModel = viewModel,
+                onBack = {},
+                onExportPdf = { _, _ -> exportCalled = true }
+            )
         }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("export_pdf_button").performClick()
+        composeTestRule.waitForIdle()
+
+        org.junit.Assert.assertFalse(exportCalled)
     }
 
     @Test
@@ -574,32 +570,30 @@ class RankingScreenTest {
         io.mockk.coEvery { finalizeUseCase(tournamentId) } returns Unit
 
         val viewModel = RankingViewModel(tournamentId, tournamentRepository, finalizeUseCase)
+        var exportedTournament: Tournament? = null
+        var exportedRankings: List<TournamentRankingItem>? = null
 
-        io.mockk.mockkObject(de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator)
-        try {
-            every {
-                de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator.generateAndSharePdf(any(), any(), any())
-            } returns Unit
-
-            composeTestRule.setContent {
-                RankingScreen(viewModel = viewModel, onBack = {})
-            }
-
-            viewModel.finalizeTournament()
-            composeTestRule.waitForIdle()
-
-            composeTestRule.onNodeWithTag("finalize_export_pdf_button").performClick()
-            composeTestRule.waitForIdle()
-
-            io.mockk.verify(exactly = 1) {
-                de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator.generateAndSharePdf(
-                    context = any(),
-                    tournament = offlineTournament,
-                    rankingRows = any()
-                )
-            }
-        } finally {
-            io.mockk.unmockkObject(de.kindermaenner.monatsblitz.infrastructure.export.TournamentPdfGenerator)
+        composeTestRule.setContent {
+            RankingScreen(
+                viewModel = viewModel,
+                onBack = {},
+                onExportPdf = { t, r ->
+                    exportedTournament = t
+                    exportedRankings = r
+                }
+            )
         }
+
+        viewModel.finalizeTournament()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("finalize_export_pdf_button").performClick()
+        composeTestRule.waitForIdle()
+
+        org.junit.Assert.assertEquals(offlineTournament, exportedTournament)
+        org.junit.Assert.assertEquals(1, exportedRankings?.size)
+        org.junit.Assert.assertEquals(1L, exportedRankings?.first()?.playerId)
+        org.junit.Assert.assertEquals(3.0, exportedRankings?.first()?.points ?: 0.0, 0.001)
+        org.junit.Assert.assertEquals(1, exportedRankings?.first()?.rank)
     }
 }

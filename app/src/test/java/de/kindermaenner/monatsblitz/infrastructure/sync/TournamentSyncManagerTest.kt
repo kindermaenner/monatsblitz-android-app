@@ -519,4 +519,40 @@ class TournamentSyncManagerTest {
         coVerify(exactly = 0) { syncTournamentUseCase() }
         coVerify(exactly = 0) { syncGameResultsUseCase() }
     }
+
+    @Test
+    fun `triggerSync handles BackendApiException 403 and finalizes tournament`() = runTest {
+        coEvery { tournamentStorage.getTournamentState() } returns flowOf(TournamentState(tournamentId = 1L, finalized = false))
+        val regularTournament = TournamentEntity(id = 1L, remoteId = null, mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 1, isLocalOnly = false)
+        coEvery { tournamentDao.getTournament(1L) } returns TournamentWithDetails(regularTournament, emptyList(), emptyList())
+        coEvery { syncGameResultsUseCase() } throws de.kindermaenner.monatsblitz.domain.model.BackendApiException(403, "HTTP 403: finalized")
+
+        syncManager.triggerSync(1L)
+
+        assertEquals(SyncStatus.FINALIZED, syncManager.syncStatus.value)
+        assertEquals("Turnier ist auf dem Server bereits abgeschlossen (HTTP 403).", syncManager.lastSyncError.value)
+        coVerify { tournamentStorage.finalizeTournament() }
+    }
+
+    @Test
+    fun `triggerSync handles BackendApiException 401 and 404 and generic codes`() = runTest {
+        coEvery { tournamentStorage.getTournamentState() } returns flowOf(TournamentState(tournamentId = 1L, finalized = false))
+        val regularTournament = TournamentEntity(id = 1L, remoteId = null, mode = GameMode.BLITZ_3_2, date = LocalDate.now(), rounds = 1, isLocalOnly = false)
+        coEvery { tournamentDao.getTournament(1L) } returns TournamentWithDetails(regularTournament, emptyList(), emptyList())
+
+        coEvery { syncGameResultsUseCase() } throws de.kindermaenner.monatsblitz.domain.model.BackendApiException(401, "HTTP 401")
+        syncManager.triggerSync(1L)
+        assertEquals(SyncStatus.FAILED, syncManager.syncStatus.value)
+        assertEquals("Authentifizierungsfehler (HTTP 401). Bitte API-Schlüssel in Einstellungen prüfen.", syncManager.lastSyncError.value)
+
+        coEvery { syncGameResultsUseCase() } throws de.kindermaenner.monatsblitz.domain.model.BackendApiException(404, "HTTP 404")
+        syncManager.triggerSync(1L)
+        assertEquals(SyncStatus.FAILED, syncManager.syncStatus.value)
+        assertEquals("Server-Endpunkt nicht gefunden (HTTP 404). Bitte Server-Adresse in Einstellungen prüfen.", syncManager.lastSyncError.value)
+
+        coEvery { syncGameResultsUseCase() } throws de.kindermaenner.monatsblitz.domain.model.BackendApiException(500, "HTTP 500: boom")
+        syncManager.triggerSync(1L)
+        assertEquals(SyncStatus.FAILED, syncManager.syncStatus.value)
+        assertEquals("HTTP 500: boom", syncManager.lastSyncError.value)
+    }
 }

@@ -68,7 +68,7 @@ class PlayerRepositoryImpl(
             vorname = vorname,
             name = name,
             rufname = rufname ?: "",
-            dirty = if (existing.isLocal) false else true
+            dirty = !existing.isLocal
         )
         playerDao.update(updatedEntity)
 
@@ -109,27 +109,23 @@ class PlayerRepositoryImpl(
         }
 
         val isOfflineMode = runCatching { settingsRepository?.standaloneOfflineMode?.first() }.getOrNull() == true
-        if (isOfflineMode) {
-            throw IllegalStateException("Online-Spieler können im Offline-Modus nicht gelöscht werden.")
-        }
+        check(!isOfflineMode) { "Online-Spieler können im Offline-Modus nicht gelöscht werden." }
 
         val remote = remoteDataSource
-            ?: throw IllegalStateException("Serververbindung ist nicht konfiguriert.")
+            ?: error("Serververbindung ist nicht konfiguriert.")
 
         val maintenanceKey = runCatching { settingsRepository?.maintenanceApiKey?.first() }
             .getOrNull()
             ?.trim()
             .orEmpty()
-        if (maintenanceKey.isEmpty()) {
-            throw IllegalStateException("Zum Löschen von Online-Spielern ist der Admin-Modus erforderlich.")
-        }
+        check(maintenanceKey.isNotEmpty()) { "Zum Löschen von Online-Spielern ist der Admin-Modus erforderlich." }
 
         try {
             val result = remote.deletePlayer(existing.remoteId, maintenanceKey)
             if (result.success) {
                 playerDao.deleteById(id)
             } else {
-                throw IllegalStateException(result.message ?: "Spieler konnte auf dem Server nicht gelöscht werden.")
+                error(result.message ?: "Spieler konnte auf dem Server nicht gelöscht werden.")
             }
         } catch (e: HttpException) {
             if (e.code() == 404) {
@@ -158,8 +154,19 @@ class PlayerRepositoryImpl(
             return
         }
         val remote = remoteDataSource
-            ?: throw IllegalStateException("PlayerRemoteDataSource ist nicht konfiguriert")
+            ?: error("PlayerRemoteDataSource ist nicht konfiguriert")
 
+        pushDirtyPlayers(remote)
+
+        val remotePlayers = remote.getPlayers().map { it.toEntity() }
+        Log.i(TAG, "syncPlayers: fetched ${remotePlayers.size} remote players")
+        remotePlayers.forEach { upsertRemotePlayer(it) }
+
+        val remoteIds = remotePlayers.mapNotNull { it.remoteId }.toSet()
+        pruneDeletedRemotePlayers(remoteIds)
+    }
+
+    private suspend fun pushDirtyPlayers(remote: PlayerRemoteDataSource) {
         val dirtyPlayers = playerDao.getDirtyPlayers()
         Log.i(TAG, "syncPlayers: ${dirtyPlayers.size} dirty players to sync")
         dirtyPlayers.forEach { player ->
@@ -186,65 +193,66 @@ class PlayerRepositoryImpl(
                 }
             }
         }
+    }
 
-        val remotePlayers = remote.getPlayers().map { it.toEntity() }
-        Log.i(TAG, "syncPlayers: fetched ${remotePlayers.size} remote players")
-        val remoteIds = remotePlayers.mapNotNull { it.remoteId }.toSet()
-
-        remotePlayers.forEach { remotePlayer ->
-            val remoteId = remotePlayer.remoteId ?: return@forEach
-            val existingByRemoteId = playerDao.getPlayerByRemoteId(remoteId)
-            if (existingByRemoteId != null) {
-                if (existingByRemoteId.dirty) {
-                    Log.i(TAG, "syncPlayers: skipping overwrite for still-dirty player id=${existingByRemoteId.id}")
-                    return@forEach
-                }
-                playerDao.update(
-                    existingByRemoteId.copy(
-                        name = remotePlayer.name.trim(),
-                        vorname = remotePlayer.vorname.trim(),
-                        rufname = remotePlayer.rufname.trim(),
-                        lastParticipated = remotePlayer.lastParticipated,
-                        dirty = false,
-                        isLocal = false
-                    )
-                )
-            } else {
-                val existingByName = playerDao.findPlayersByNameAndRufname(
-                    remotePlayer.vorname.trim(),
-                    remotePlayer.name.trim(),
-                    remotePlayer.rufname.trim()
-                ).firstOrNull() ?: playerDao.findPlayersByName(
-                    remotePlayer.vorname.trim(),
-                    remotePlayer.name.trim()
-                ).firstOrNull()
-                if (existingByName != null) {
-                    playerDao.update(
-                        existingByName.copy(
-                            remoteId = remoteId,
-                            name = remotePlayer.name.trim(),
-                            vorname = remotePlayer.vorname.trim(),
-                            rufname = remotePlayer.rufname.trim(),
-                            lastParticipated = remotePlayer.lastParticipated,
-                            dirty = false,
-                            isLocal = false
-                        )
-                    )
-                } else {
-                    playerDao.insert(
-                        remotePlayer.copy(
-                            name = remotePlayer.name.trim(),
-                            vorname = remotePlayer.vorname.trim(),
-                            rufname = remotePlayer.rufname.trim(),
-                            dirty = false,
-                            isLocal = false
-                        )
-                    )
-                }
+    private suspend fun upsertRemotePlayer(
+        remotePlayer: de.kindermaenner.monatsblitz.infrastructure.persistence.room.entity.PlayerEntity
+    ) {
+        val remoteId = remotePlayer.remoteId ?: return
+        val existingByRemoteId = playerDao.getPlayerByRemoteId(remoteId)
+        if (existingByRemoteId != null) {
+            if (existingByRemoteId.dirty) {
+                Log.i(TAG, "syncPlayers: skipping overwrite for still-dirty player id=${existingByRemoteId.id}")
+                return
             }
+            playerDao.update(
+                existingByRemoteId.copy(
+                    name = remotePlayer.name.trim(),
+                    vorname = remotePlayer.vorname.trim(),
+                    rufname = remotePlayer.rufname.trim(),
+                    lastParticipated = remotePlayer.lastParticipated,
+                    dirty = false,
+                    isLocal = false
+                )
+            )
+            return
         }
 
-        // Remove locally cached clean online players that were deleted on the server
+        val existingByName = playerDao.findPlayersByNameAndRufname(
+            remotePlayer.vorname.trim(),
+            remotePlayer.name.trim(),
+            remotePlayer.rufname.trim()
+        ).firstOrNull() ?: playerDao.findPlayersByName(
+            remotePlayer.vorname.trim(),
+            remotePlayer.name.trim()
+        ).firstOrNull()
+
+        if (existingByName != null) {
+            playerDao.update(
+                existingByName.copy(
+                    remoteId = remoteId,
+                    name = remotePlayer.name.trim(),
+                    vorname = remotePlayer.vorname.trim(),
+                    rufname = remotePlayer.rufname.trim(),
+                    lastParticipated = remotePlayer.lastParticipated,
+                    dirty = false,
+                    isLocal = false
+                )
+            )
+        } else {
+            playerDao.insert(
+                remotePlayer.copy(
+                    name = remotePlayer.name.trim(),
+                    vorname = remotePlayer.vorname.trim(),
+                    rufname = remotePlayer.rufname.trim(),
+                    dirty = false,
+                    isLocal = false
+                )
+            )
+        }
+    }
+
+    private suspend fun pruneDeletedRemotePlayers(remoteIds: Set<Long>) {
         val localPlayers = playerDao.getAllPlayers()
         val deletedIds = localPlayers
             .filter { !it.isLocal && !it.dirty && it.remoteId != null && it.remoteId !in remoteIds }

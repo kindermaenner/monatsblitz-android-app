@@ -1327,16 +1327,19 @@ private fun TournamentPlayerListContent(
                 .testTag("tournament_player_list"),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
+            val rowConfig = PlayerRowConfig(
+                showDetailedSyncIndicators = state.showDetailedSyncIndicators,
+                sortField = state.sortField,
+                onPlayerChecked = onPlayerChecked,
+                onEditPlayer = onEditPlayer,
+                onDeletePlayer = onDeletePlayer,
+                canDeletePlayer = canDeletePlayer
+            )
             if (state.playerFilterMode == PlayerFilterMode.SELECTED && query.isEmpty()) {
                 renderSelectedOnlyPlayers(
                     selectedMatching = selectedMatching,
                     query = query,
-                    showDetailedSyncIndicators = state.showDetailedSyncIndicators,
-                    sortField = state.sortField,
-                    onPlayerChecked = onPlayerChecked,
-                    onEditPlayer = onEditPlayer,
-                    onDeletePlayer = onDeletePlayer,
-                    canDeletePlayer = canDeletePlayer
+                    rowConfig = rowConfig
                 )
             } else {
                 val emptyMessage = when {
@@ -1348,28 +1351,26 @@ private fun TournamentPlayerListContent(
                     players = matchingPlayers,
                     selectedPlayerIds = state.selectedPlayerIds,
                     emptyMessage = emptyMessage,
-                    showDetailedSyncIndicators = state.showDetailedSyncIndicators,
-                    sortField = state.sortField,
-                    onPlayerChecked = onPlayerChecked,
-                    onEditPlayer = onEditPlayer,
-                    onDeletePlayer = onDeletePlayer,
-                    canDeletePlayer = canDeletePlayer
+                    rowConfig = rowConfig
                 )
             }
         }
     }
 }
 
+private data class PlayerRowConfig(
+    val showDetailedSyncIndicators: Boolean,
+    val sortField: PlayerSortField,
+    val onPlayerChecked: (Long, Boolean) -> Unit,
+    val onEditPlayer: (Player) -> Unit,
+    val onDeletePlayer: (Player) -> Unit,
+    val canDeletePlayer: (Player) -> Boolean
+)
 
 private fun LazyListScope.renderSelectedOnlyPlayers(
     selectedMatching: List<Player>,
     query: String,
-    showDetailedSyncIndicators: Boolean,
-    sortField: PlayerSortField,
-    onPlayerChecked: (Long, Boolean) -> Unit,
-    onEditPlayer: (Player) -> Unit,
-    onDeletePlayer: (Player) -> Unit,
-    canDeletePlayer: (Player) -> Boolean
+    rowConfig: PlayerRowConfig
 ) {
     if (selectedMatching.isEmpty()) {
         item {
@@ -1391,12 +1392,12 @@ private fun LazyListScope.renderSelectedOnlyPlayers(
             PlayerRow(
                 player = player,
                 selected = true,
-                showDirtyIndicator = showDetailedSyncIndicators,
-                sortField = sortField,
-                canDelete = canDeletePlayer(player),
-                onCheckedChange = { checked -> onPlayerChecked(player.id, checked) },
-                onEditClick = { onEditPlayer(player) },
-                onDeleteClick = { onDeletePlayer(player) }
+                showDirtyIndicator = rowConfig.showDetailedSyncIndicators,
+                sortField = rowConfig.sortField,
+                canDelete = rowConfig.canDeletePlayer(player),
+                onCheckedChange = { checked -> rowConfig.onPlayerChecked(player.id, checked) },
+                onEditClick = { rowConfig.onEditPlayer(player) },
+                onDeleteClick = { rowConfig.onDeletePlayer(player) }
             )
         }
     }
@@ -1406,12 +1407,7 @@ private fun LazyListScope.renderAllPlayers(
     players: List<Player>,
     selectedPlayerIds: Set<Long>,
     emptyMessage: String,
-    showDetailedSyncIndicators: Boolean,
-    sortField: PlayerSortField,
-    onPlayerChecked: (Long, Boolean) -> Unit,
-    onEditPlayer: (Player) -> Unit,
-    onDeletePlayer: (Player) -> Unit,
-    canDeletePlayer: (Player) -> Boolean
+    rowConfig: PlayerRowConfig
 ) {
     if (players.isEmpty()) {
         item {
@@ -1432,12 +1428,12 @@ private fun LazyListScope.renderAllPlayers(
             PlayerRow(
                 player = player,
                 selected = player.id in selectedPlayerIds,
-                showDirtyIndicator = showDetailedSyncIndicators,
-                sortField = sortField,
-                canDelete = canDeletePlayer(player),
-                onCheckedChange = { checked -> onPlayerChecked(player.id, checked) },
-                onEditClick = { onEditPlayer(player) },
-                onDeleteClick = { onDeletePlayer(player) }
+                showDirtyIndicator = rowConfig.showDetailedSyncIndicators,
+                sortField = rowConfig.sortField,
+                canDelete = rowConfig.canDeletePlayer(player),
+                onCheckedChange = { checked -> rowConfig.onPlayerChecked(player.id, checked) },
+                onEditClick = { rowConfig.onEditPlayer(player) },
+                onDeleteClick = { rowConfig.onDeletePlayer(player) }
             )
         }
     }

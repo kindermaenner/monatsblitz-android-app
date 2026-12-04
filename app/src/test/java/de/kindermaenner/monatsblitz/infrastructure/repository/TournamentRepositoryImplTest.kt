@@ -1541,7 +1541,7 @@ class TournamentRepositoryImplTest {
         }
     }
 
-    @Test(expected = retrofit2.HttpException::class)
+    @Test(expected = de.kindermaenner.monatsblitz.domain.model.BackendApiException::class)
     fun `syncDirtyTournaments throws exception when HTTP error is not 409`() = runTest {
         val api = mockk<de.kindermaenner.monatsblitz.infrastructure.api.MonatsblitzApi>()
         val repoWithApi = TournamentRepositoryImpl(
@@ -1564,7 +1564,7 @@ class TournamentRepositoryImplTest {
         repoWithApi.syncDirtyTournaments()
     }
 
-    @Test(expected = retrofit2.HttpException::class)
+    @Test(expected = de.kindermaenner.monatsblitz.domain.model.BackendApiException::class)
     fun `syncDirtyTournaments HTTP 409 rethrows when no open tournament matches date`() = runTest {
         val api = mockk<de.kindermaenner.monatsblitz.infrastructure.api.MonatsblitzApi>()
         val repoWithApi = TournamentRepositoryImpl(

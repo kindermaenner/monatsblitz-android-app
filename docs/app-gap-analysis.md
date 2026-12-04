@@ -111,11 +111,11 @@ flowchart TD
 ```
 
 ### GAP-A1: Massive Schichtenverletzung im Domain-Layer (✅ Erledigt)
-Sämtliche Use Cases in `de.kindermaenner.monatsblitz.domain.usecase` (`CreateTournamentUseCase`, `CreateTournamentRankingsUseCase`, `FinalizeTournamentUseCase`, `SyncGameResultsUseCase`, `SyncPlayersUseCase`, `SyncTournamentUseCase`, `SetGameResultUseCase`) wurden vollständig von `infrastructure.*`- und `android.*`-Abhängigkeiten entkoppelt und arbeiten ausschließlich gegen Domain-Modelle und Domain-Repository-Interfaces (`PlayerRepository`, `TournamentRepository`).
+Sämtliche Use Cases in `de.kindermaenner.monatsblitz.domain.usecase` (`CreateTournamentUseCase`, `CreateTournamentRankingsUseCase`, `FinalizeTournamentUseCase`, `SyncGameResultsUseCase`, `SyncPlayersUseCase`, `SyncTournamentUseCase`, `SetGameResultUseCase`) wurden vollständig von `infrastructure.*`- und `android.*`-Abhängigkeiten entkoppelt und arbeiten ausschließlich gegen Domain-Modelle und Domain-Repository-Interfaces (`PlayerRepository`, `TournamentRepository`, `BackendMaintenanceRepository`). Der frühere `TestBackendConnectionUseCase` ging in `BackendMaintenanceRepository` auf; `ArchitectureLayerTest` sichert die Schichtenregel dauerhaft in CI ab.
 
 ### GAP-A2: Schichtenverletzung im UI-Layer (✅ Erledigt)
-* `RootViewModel`, `RankingViewModel` und `CrosstableViewModel` nutzen ausschließlich Domain-Interfaces (`TournamentRepository`, `SettingsRepository`, `TournamentSyncService`) und Domain-Modelle (`SyncStatus`, `TournamentRankingItem`).
-* `SettingsScreen` wurde gemäß [`ADR-003`](./architecture/adr/ADR-003-jetpack-navigation.md) in das Package `ui.settings` verschoben und um ein eigenes `SettingsViewModel` (`SettingsViewModelFactory`) ergänzt.
+* `RootViewModel`, `RankingViewModel`, `CrosstableViewModel`, `SettingsViewModel` und `TournamentSetupViewModel` nutzen ausschließlich Domain-Interfaces (`TournamentRepository`, `SettingsRepository`, `BackendMaintenanceRepository`, `TournamentSyncService`, `TournamentPdfExporter`, `DiagnosticsProvider`) und Domain-Modelle (`SyncStatus`, `TournamentRankingItem`, `BackendApiException`).
+* `SettingsScreen` wurde gemäß [`ADR-003`](./architecture/adr/ADR-003-jetpack-navigation.md) in das Package `ui.settings` verschoben und um ein eigenes `SettingsViewModel` (`SettingsViewModelFactory`) ergänzt. `ArchitectureLayerTest` prüft automatisch, dass keine Datei in `ui/` aus `infrastructure.*` importiert.
 
 ### GAP-A3: Doppelte Zustands-Persistenz bei Turnieranlage (✅ Erledigt)
 Das Speichern des initialen Turnierzustands (`tournamentStorage.saveTournamentState(tournamentId, false)`) erfolgt nur noch zentral in `TournamentRepositoryImpl.createTournament()` und wurde aus `CreateTournamentUseCase` entfernt.
